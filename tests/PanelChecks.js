@@ -2,9 +2,9 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
-const dir = path.join(__dirname, "../Automatic Stairs/Icons/Finishes");
+const dir = path.join(__dirname, "../Paths Enhanced/Icons/Finishes");
 const catalog = require(path.join(dir, "catalog.json"));
-const script = fs.readFileSync(process.argv[2] || path.join(__dirname, "../Automatic Stairs/UI/StairPanel.js"), "utf8");
+const script = fs.readFileSync(process.argv[2] || path.join(__dirname, "../Paths Enhanced/UI/StairPanel.js"), "utf8");
 function element(tagName) {
     return {
         tagName, style: {}, children: [], value: "", addEventListener() {},

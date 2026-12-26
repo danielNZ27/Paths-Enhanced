@@ -4,8 +4,8 @@
     <TargetFramework>net8.0</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../Automatic Stairs/Geometry/*.cs" LinkBase="Geometry" />
-    <Compile Include="../Automatic Stairs/Components/*.cs" LinkBase="Components" />
+    <Compile Include="../Paths Enhanced/Geometry/*.cs" LinkBase="Geometry" />
+    <Compile Include="../Paths Enhanced/Components/*.cs" LinkBase="Components" />
     <Reference Include="Colossal.Core" HintPath="$(CSII_MANAGEDPATH)\Colossal.Core.dll" />
     <Reference Include="Game" HintPath="$(CSII_MANAGEDPATH)\Game.dll" />
     <Reference Include="Unity.Entities" HintPath="$(CSII_MANAGEDPATH)\Unity.Entities.dll" />

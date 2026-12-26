@@ -7,4 +7,4 @@
 # .NET and Cities II build output
 bin/
 obj/
-/Automatic Stairs/Library/
+Library/

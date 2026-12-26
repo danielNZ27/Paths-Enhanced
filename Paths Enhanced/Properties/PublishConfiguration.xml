@@ -95,5 +95,5 @@ Use **Edit this section only** to make a one-off change, or **Ungroup paths** to
 - Handrails now stop at the outer edge of the sidewalk, leaving the footpath clear.
     </ChangeLog>
     <!--External link, can be set multiple times. supported types are "discord", "github", "youtube", "twitch", "twitter", "x", "paypal", "patreon", "buymeacoffee", "kofi", "crowdin", "gitlab", "gofundme", "bluesky"-->
-    <ExternalLink Type="github" Url="https://github.com/danielNZ27/Advanced-Stairways" />
+    <ExternalLink Type="github" Url="https://github.com/danielNZ27/Paths-Enhanced" />
 </Publish>

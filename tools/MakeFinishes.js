@@ -1,6 +1,6 @@
 // Procedural, seamless material library. Run with Node to regenerate the mod assets.
 const fs=require('fs'), path=require('path'), zlib=require('zlib');
-const dir=path.join(__dirname,'../Automatic Stairs/Icons/Finishes');
+const dir=path.join(__dirname,'../Paths Enhanced/Icons/Finishes');
 fs.mkdirSync(dir,{recursive:true});
 function png(id,w,h,fn){
  const bytes=Buffer.alloc((w*3+1)*h);
