@@ -48,6 +48,7 @@ namespace Automatic_Stairs
             updateSystem.UpdateBefore<StairCurveSystem, Game.Net.CompositionSelectSystem>(SystemUpdatePhase.Modification3);
             updateSystem.UpdateAfter<StairJunctionSystem, Game.Net.GeometrySystem>(SystemUpdatePhase.Modification4);
             updateSystem.UpdateAfter<StairRenderSystem, Game.Common.ModificationSystem>(SystemUpdatePhase.MainLoop);
+            updateSystem.UpdateBefore<StairRoadSystem, Game.Tools.ValidationSystem.Components>(SystemUpdatePhase.ModificationEnd);
             updateSystem.UpdateBefore<PathFurnitureSystem, Game.Simulation.HumanMoveSystem>(SystemUpdatePhase.GameSimulation);
             updateSystem.UpdateBefore<StairClipSystem, Game.Simulation.TerrainSystem>(SystemUpdatePhase.ModificationEnd);
             updateSystem.UpdateAfter<StairClipCleanup, Game.Simulation.TerrainSystem>(SystemUpdatePhase.ModificationEnd);

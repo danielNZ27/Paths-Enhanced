@@ -29,10 +29,10 @@ const context = {
     },
     engine: { trigger: (...args) => clicks.push(args) }
 };
-function open(style, editing = false, finishes = 0, clipboard = 0, flat = false, autoLevel = true, connectedResult = -1, decor = 0, count = 0, parts = 31) {
+function open(style, editing = false, finishes = 0, clipboard = 0, flat = false, autoLevel = true, connectedResult = -1, decor = 0, count = 0, parts = 31, grouped = false) {
     vm.runInNewContext(script.replace("__CATALOG__", JSON.stringify(catalog)).replace("__FINISHES__", finishes)
         .replace("__STYLE__", style).replace("__DECOR__", decor).replace("__CLIP_RESULT__", clipboard).replace("__CONNECTED_RESULT__", connectedResult)
-        .replace("__CONNECTED_COUNT__", count).replace("__RANDOM_PARTS__", parts)
+        .replace("__CONNECTED_COUNT__", count).replace("__RANDOM_PARTS__", parts).replace("__GROUPED__", grouped)
         .replace("__EDITING__", editing).replace("__FLAT__", flat).replace("__AUTO_LEVEL__", autoLevel)
         .replace("__CAN_FURNISH__", autoLevel).replace("__SESSION__", 31), context);
 }
@@ -374,6 +374,8 @@ body.children.length = 0;
 open(0,true,0,0,false,false,-1,0,6,6);
 find("6 sections selected");
 find("Edit connected paths");
+click("Group selected paths");
+event(18,2);
 assert.equal(find("Furniture").parentNode.style.display,"flex");
 assert.equal(body.children.length,1);
 click("Edit this section only");
@@ -385,8 +387,17 @@ event(12,6);
 click("×");
 event(3,1);
 body.children.length = 0;
+open(0,true,0,0,false,false,-1,0,6,6,true);
+find("Edit path group");
+find("6 sections grouped");
+click("Ungroup paths");
+event(18,2);
+body.children.length = 0;
 open(0,true,0,0,false,true,-1,0,1);
 find("No other connected Paths Enhanced sections.");
+assert.equal(withText("Group selected paths").length,0);
+assert.equal(withText("Ungroup paths").length,0);
+console.log("Pass: group selected paths, saved group state and ungroup action");
 console.log("Pass: left panel theme, connected selection toggle, close and randomize checklist");
 for (const editing of [true,false]) {
     body.children.length=0;

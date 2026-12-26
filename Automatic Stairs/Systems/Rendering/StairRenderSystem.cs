@@ -382,8 +382,7 @@ namespace Automatic_Stairs
             int supports = (OwnsSeat(entity, ends.m_Start, prefab, preview) ? 1 : 0) |
                            (OwnsSeat(entity, ends.m_End, prefab, preview) ? 2 : 0);
             float width = style.Width;
-            var start = Seam(entity, ends.m_Start, EntityManager.GetComponentData<StartNodeGeometry>(entity).m_Geometry, preview, style);
-            var end = Seam(entity, ends.m_End, EntityManager.GetComponentData<EndNodeGeometry>(entity).m_Geometry, preview, style);
+            ResolveJoins(entity, preview, style, grounded, out var start, out var end);
             var data = EntityManager.GetComponentData<NetGeometryData>(prefab);
             float surface = data.m_DefaultSurfaceHeight.max;
             var terrain = m_Terrain.GetHeightData();

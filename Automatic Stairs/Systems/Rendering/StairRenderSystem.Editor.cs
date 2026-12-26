@@ -20,6 +20,7 @@ namespace Automatic_Stairs
         // One snapshot per modified section for the lifetime of this edit session.
         private readonly Dictionary<Entity, StairStyle> m_OriginalDesigns = new Dictionary<Entity, StairStyle>();
         private readonly StairPanel m_Panel = new StairPanel();
+        internal StairStyle DrawingStyle => m_Panel.Selection;
         private (int, int, int) m_Selection;
 
         // DefaultToolSystem switches actions when it acquires a vanilla
@@ -197,6 +198,11 @@ namespace Automatic_Stairs
                 ChangeDesigns(m_ConnectedSelection, prefab, false);
                 m_Panel.ConnectedEdits.Clear();
             }
+            if (m_Panel.ToggleGroupRequested)
+            {
+                m_Panel.ToggleGroupRequested = false;
+                ToggleGroup(prefab);
+            }
             if (m_Panel.ToggleConnectedRequested)
             {
                 m_Panel.ToggleConnectedRequested = false;
@@ -233,6 +239,8 @@ namespace Automatic_Stairs
                 {
                     target = hovered;
                     if (target != Entity.Null) m_Tools.selected = Entity.Null;
+                    if (target != Entity.Null && target == m_Editing && m_ConnectedSelection.Count == 0)
+                        SelectGroup(target, prefab);
                 }
             }
             if (target != Entity.Null && (!m_Visuals.TryGetValue(target, out var found) ||
@@ -268,10 +276,45 @@ namespace Automatic_Stairs
                 m_Panel.Edit(selected != null, selected?.Style ?? default,
                     selected != null && rise == 0, StairGeometry.IsLevel(rise, length, grounded: grounded),
                     StairGeometry.CanFurnish(rise, length, grounded));
-                if (target != Entity.Null) Mod.log.Info($"Editing placed stair {target}.");
+                if (target != Entity.Null) SelectGroup(target, prefab);
             }
             m_Panel.Update(m_Editing != Entity.Null ||
                 (m_Tools.activeTool is NetToolSystem && m_Tools.activePrefab?.name == Mod.AssetName));
+        }
+
+        private void SelectGroup(Entity target, Entity prefab)
+        {
+            if (!EntityManager.HasComponent<StairGroup>(target)) return;
+            long id = EntityManager.GetComponentData<StairGroup>(target).Id;
+            foreach (var edge in m_Visuals.Keys)
+                if (edge != target && EntityManager.HasComponent<StairGroup>(edge) &&
+                    EntityManager.GetComponentData<StairGroup>(edge).Id == id && CanEditDesign(edge, prefab))
+                    m_ConnectedSelection.Add(edge);
+            if (m_ConnectedSelection.Count > 0)
+                m_Panel.ConnectedSelection(m_ConnectedSelection.Count + 1, true);
+        }
+
+        private void ToggleGroup(Entity prefab)
+        {
+            if (!CanEditDesign(m_Editing, prefab)) return;
+            m_ConnectedSelection.RemoveWhere(edge => !CanEditDesign(edge, prefab));
+            if (m_ConnectedSelection.Count == 0)
+            {
+                m_Panel.ConnectedSelection(0);
+                return;
+            }
+            bool save = !m_Panel.GroupSelected;
+            var group = save ? StairGroup.Create() : default;
+            void SetMembership(Entity edge)
+            {
+                if (!save) EntityManager.RemoveComponent<StairGroup>(edge);
+                else if (EntityManager.HasComponent<StairGroup>(edge)) EntityManager.SetComponentData(edge,group);
+                else EntityManager.AddComponentData(edge,group);
+            }
+            SetMembership(m_Editing);
+            foreach (var edge in m_ConnectedSelection) SetMembership(edge);
+            if (!save) m_ConnectedSelection.Clear();
+            m_Panel.ConnectedSelection(save ? m_ConnectedSelection.Count + 1 : 0, save);
         }
 
         private void CollectAdjacent(Entity node)

@@ -160,8 +160,15 @@ namespace Automatic_Stairs
             public readonly bool Junction, SharedLeftPost;
             // Directions away from the node on the adjoining sides at A and B.
             public readonly float4? Bends;
+            // A and B are the front edge of a full corner landing. The side
+            // from A to CornerBack.xy is open to the adjoining path.
+            public readonly float4? CornerBack;
+            public readonly bool TeeSide;
 
-            public Join(float2 a, float2 b, bool continueRails = true, float2? center = null, float turnRatio = 0, bool repair = false, float4? posts = null, float cornerPad = 0, DeckFinish? bridge = null, bool junction = false, bool sharedLeftPost = false, float4? bends = null)
+            public Join(float2 a, float2 b, bool continueRails = true, float2? center = null,
+                float turnRatio = 0, bool repair = false, float4? posts = null, float cornerPad = 0,
+                DeckFinish? bridge = null, bool junction = false, bool sharedLeftPost = false,
+                float4? bends = null, float4? cornerBack = null, bool teeSide = false)
             {
                 A = a;
                 B = b;
@@ -176,6 +183,8 @@ namespace Automatic_Stairs
                 Junction = junction;
                 SharedLeftPost = sharedLeftPost;
                 Bends = bends;
+                CornerBack = cornerBack;
+                TeeSide = teeSide;
             }
         }
 
@@ -183,35 +192,77 @@ namespace Automatic_Stairs
         internal readonly struct JunctionArm
         {
             public readonly float2 Axis;
-            public readonly float Width, Shift, Along;
-            public readonly bool HasPosts;
+            public readonly float Width, Shift, Along, Length;
+            public readonly bool HasPosts, IsFlight;
             public JunctionArm(float2 axis, float width, float shift, float2 endpointOffset = default,
-                RailType rail = RailType.Twin)
+                RailType rail = RailType.Twin, float length = float.PositiveInfinity, bool isFlight = false)
             {
                 Axis = math.normalizesafe(axis);
                 Width = width;
                 Along = math.dot(endpointOffset, Axis);
+                Length = length;
+                IsFlight = isFlight;
                 Shift = shift + math.dot(endpointOffset, new float2(Axis.y, -Axis.x));
                 HasPosts = rail != RailType.None && rail != RailType.Parapet;
             }
             public float2 Right => new float2(Axis.y, -Axis.x);
 
+            // Both meshes decide independently, including when drawn in reverse.
+            public bool TakesCorner(JunctionArm other)
+            {
+                if (IsFlight != other.IsFlight) return IsFlight;
+                if (Width != other.Width) return Width > other.Width;
+                if (Length != other.Length) return Length > other.Length;
+                return Axis.x != other.Axis.x ? Axis.x > other.Axis.x : Axis.y > other.Axis.y;
+            }
+
             public Join Landing(float2 node, float2 a, float2 b, float2? center, JunctionArm left,
-                float4? bends = null, DeckFinish? bridge = null)
+                float4? bends = null, DeckFinish? bridge = null, float4? cornerBack = null, bool teeSide = false)
             {
                 // The game's curve can start behind the snap point. Measure
                 // from that actual endpoint or the near rail doubles back.
                 float depth = math.max(math.dot(a, Axis), math.dot(b, Axis)) - Along;
                 float margin = bends.HasValue ? CornerTrim + 0.2f : 0.55f;
                 return new Join(node + a, node + b, center: center, cornerPad: math.max(0, depth) + margin,
-                    junction: true, sharedLeftPost: left.HasPosts, bends: bends, bridge: bridge);
+                    junction: true, sharedLeftPost: left.HasPosts, bends: bends, bridge: bridge,
+                    cornerBack: cornerBack, teeSide: teeSide);
             }
         }
 
         private const float CornerTrim = 0.6f;
+        private const float MaxLandingFraction = 0.85f;
+        private static float OpenPad(float length) => math.min(1.65f, length * 0.125f);
+        internal static bool FitsOpenEnd(float length, float pad) =>
+            pad + OpenPad(length) <= length * MaxLandingFraction;
+        internal static bool SquareTurn(float2 a, float2 b) =>
+            math.abs(math.dot(a, new float2(b.y, -b.x))) > 0.94f;
 
         internal static Join TurnLanding(float2 node, JunctionArm self, JunctionArm other, DeckFinish? bridge)
         {
+            // Within about 20 degrees of a right angle, including snapped
+            // turns whose tangents are slightly off the construction grid.
+            if (SquareTurn(self.Axis, other.Axis))
+            {
+                bool owns = self.TakesCorner(other);
+                var owner = owns ? self : other;
+                var branch = owns ? other : self;
+                float sine = math.dot(branch.Axis, owner.Right);
+                float side = math.sign(sine);
+                // Intersect the four actual edge lines in the same order on
+                // both arms. The branch stops along the owner's facing side.
+                float2 Corner(float across, float along) =>
+                    (branch.Axis * (owner.Shift + across * side * owner.Width * 0.5f) -
+                     owner.Axis * (branch.Shift - along * side * branch.Width * 0.5f)) / sine;
+                float2 near = Corner(1, 1), far = Corner(1, -1);
+                var main = owner.Landing(node, near, Corner(-1, 1), null, branch,
+                    cornerBack: new float4(node + far, node + Corner(-1, -1)));
+                var spur = branch.Landing(node, near, far, null, owner);
+                // Build reserves up to 85% of a run for both ends. Fall back
+                // together when a short link cannot fit its half of that budget.
+                if (main.CornerPad <= owner.Length * MaxLandingFraction * 0.5f &&
+                    spur.CornerPad <= branch.Length * MaxLandingFraction * 0.5f)
+                    return owns ? main : spur;
+            }
             var turn = FittedTurn(node, self.Axis, other.Axis, self.Width, self.Shift, other.Width, other.Shift);
             if (turn.CornerPad > 0)
                 return self.Landing(node, turn.A-node, turn.B-node, null, other,
@@ -254,7 +305,8 @@ namespace Automatic_Stairs
             if (branch)
                 join = self.Landing(node, first, second, null, side1 < 0 ? one : two);
             else
-                join = self.Landing(node, first, rear, node + (first + second) * 0.5f, side1 > 0 ? spur : two);
+                join = self.Landing(node, first, rear, node + (first + second) * 0.5f, side1 > 0 ? spur : two,
+                    teeSide:true);
             return true;
         }
 
@@ -419,9 +471,18 @@ namespace Automatic_Stairs
             float length = (float)distances[Samples];
             if (!math.isfinite(length) || length < 0.01f || !math.isfinite(rise)) return null;
 
+            // Old saves and widening can leave a dead end entirely inside a
+            // tee. A flight there would fold back through the branch opening.
+            if (startJoin.TeeSide && !endJoin.HasConnection && !FitsOpenEnd(length,startJoin.CornerPad))
+                return EndLanding(origin, startJoin, 0, math.normalizesafe(route.b,math.normalize(points[1])),
+                    route.a, route.d, width, shift, lift.x, rail, distant);
+            if (endJoin.TeeSide && !startJoin.HasConnection && !FitsOpenEnd(length,endJoin.CornerPad))
+                return EndLanding(origin, endJoin, 1, math.normalizesafe(route.c-route.d,math.normalize(points[Samples-1]-route.d)),
+                    route.d, route.a, width, -shift, rise+lift.y, rail, distant);
+
             // Reserve the same space before and after a path is attached. Short
             // edges always keep at least three quarters of their run for steps.
-            float landing = math.min(1.65f, length * 0.125f);
+            float landing = OpenPad(length);
             // Allow room for an inside corner without losing contact with the walking grade.
             if (math.abs(rise) > 0) landing = math.min(landing, 2 * Riser * length / math.abs(rise));
             // Both flights must stop before the inside rail intersection.
@@ -435,7 +496,7 @@ namespace Automatic_Stairs
             // space at just one end. Share the budget across both ends.
             float extraStart = math.max(0, startJoin.CornerPad - startPad);
             float extraEnd = math.max(0, endJoin.CornerPad - endPad);
-            float scale = math.saturate((length * 0.85f - startPad - endPad) / math.max(0.001f,extraStart + extraEnd));
+            float scale = math.saturate((length * MaxLandingFraction - startPad - endPad) / math.max(0.001f,extraStart + extraEnd));
             startPad += extraStart * scale;
             endPad += extraEnd * scale;
             bool level = IsLevel(rise, length, mode, grounded);
@@ -527,17 +588,24 @@ namespace Automatic_Stairs
             var first = CrossSection(route.a, math.normalizesafe(route.b, math.normalizesafe(points[1])), width, lift.x, shift);
             var last = CrossSection(route.d, math.normalizesafe(route.d - route.c,
                                     math.normalizesafe(route.d - points[Samples - 1])), width, rise + lift.y, shift);
-            var head = mesh.Landing(sections[0], first, startJoin, !level && rise < -0.15f, 0);
-            var tail = mesh.Landing(sections[divisions], last, endJoin, !level && rise > 0.15f, 1);
+            var head = mesh.Landing(sections[0], first, startJoin, !level && rise < -0.15f, 0, out var headFront);
+            var tail = mesh.Landing(sections[divisions], last, endJoin, !level && rise > 0.15f, 1, out var tailFront);
             // Clockwise outline, from the left lip down the flight and back on the right.
-            mesh.ClipOutline = new float3[(sections.Length + 2) * 2];
-            for (int i = 0; i < sections.Length + 2; i++)
+            int rows = sections.Length + 2 + (headFront.HasValue ? 1 : 0) + (tailFront.HasValue ? 1 : 0);
+            mesh.ClipOutline = new float3[rows * 2];
+            int rowIndex = 0;
+            void AddRow(Section row)
             {
-                var row = i == 0 ? head : i > sections.Length ? tail : sections[i - 1];
                 float inset = math.min(0.1f, 0.025f / math.max(0.01f, math.distance(row.Left, row.Right)));
-                mesh.ClipOutline[i] = origin + math.lerp(row.Left, row.Right, inset);
-                mesh.ClipOutline[mesh.ClipOutline.Length - i - 1] = origin + math.lerp(row.Right, row.Left, inset);
+                mesh.ClipOutline[rowIndex] = origin + math.lerp(row.Left, row.Right, inset);
+                mesh.ClipOutline[mesh.ClipOutline.Length - rowIndex - 1] = origin + math.lerp(row.Right, row.Left, inset);
+                rowIndex++;
             }
+            AddRow(head);
+            if (headFront.HasValue) AddRow(headFront.Value);
+            foreach (var section in sections) AddRow(section);
+            if (tailFront.HasValue) AddRow(tailFront.Value);
+            AddRow(tail);
             // Interpolate the actual underside, including any ground clearance
             // correction. The same station works for bends and descending flights.
             for (int i = 1; i < bays; i++)
@@ -548,6 +616,34 @@ namespace Automatic_Stairs
                 mesh.Seats[i + 1] = origin + at.Center - new float3(0, StructureDepth, 0);
                 mesh.m_Across[i + 1] = math.normalizesafe(at.Right - at.Left, mesh.m_Across[0]);
             }
+            return mesh;
+        }
+
+        private static StairGeometry EndLanding(float3 origin, Join join, int index, float2 inward,
+            float2 start, float2 end, float width, float shift, float height, RailType rail, bool distant)
+        {
+            var mesh = new StairGeometry {
+                Origin = origin, m_Rail = rail, m_Width = width, m_Distant = distant,
+                Seats = new float3[2], m_Across = new float3[2]
+            };
+            // The end fence must lie beyond both corners, even when the
+            // original endpoint is closer than half the branch width.
+            float2 a = join.A-origin.xz-start, b = join.B-origin.xz-start;
+            float depth = math.max(math.dot(a,inward),math.dot(b,inward));
+            float2 center = start + inward * math.max(depth + 0.12f,math.dot(end-start,inward));
+            var cap = CrossSection(center,index == 0 ? inward : -inward,width,height,shift);
+            var mouth = mesh.Landing(cap,cap,join,false,index,out _);
+            mesh.LandingRail(cap.Left,cap.Right,true);
+            if (rail != RailType.None) mesh.Post(cap.Left,new float3(0,RailHeight,0));
+            var drop = new float3(0,StructureDepth,0);
+            mesh.Quad(mesh.Concrete,cap.Left,cap.Right,cap.Right-drop,cap.Left-drop,new float3(inward.x,0,inward.y));
+            mesh.Seats[1-index] = origin+cap.Center-drop;
+            mesh.m_Across[1-index] = mesh.m_Across[index];
+            mesh.LeftGrip = origin + cap.Left;
+            mesh.RightGrip = origin + cap.Right;
+            var first = index == 0 ? mouth : cap;
+            var last = index == 0 ? cap : mouth;
+            mesh.ClipOutline = new[]{origin+first.Left,origin+last.Left,origin+last.Right,origin+first.Right};
             return mesh;
         }
 
@@ -564,14 +660,16 @@ namespace Automatic_Stairs
             return new Section(point - side, point + side);
         }
 
-        private Section Landing(Section inner, Section outer, Join join, bool upper, int index)
+        private Section Landing(Section inner, Section outer, Join join, bool upper, int index, out Section? cornerFront)
         {
+            cornerFront = null;
             float2 outward = math.normalizesafe(outer.Center.xz - inner.Center.xz);
             float2 across = outer.Right.xz - outer.Left.xz;
             float width = math.length(across);
             float2 a = join.A - Origin.xz;
             float2 b = join.B - Origin.xz;
-            if (math.dot(b - a, across) < 0) (a, b) = (b, a);
+            bool swap = math.dot(b - a, across) < 0;
+            if (swap) (a, b) = (b, a);
             var railLeft = new float3(a.x, inner.Height, a.y);
             var railRight = new float3(b.x, inner.Height, b.y);
 
@@ -652,7 +750,7 @@ namespace Automatic_Stairs
             // use the same control point and tangent lengths in reverse order.
             // Build the concrete and the fence from exactly the same samples.
             var bends = join.Bends.GetValueOrDefault();
-            if (math.dot(join.B - join.A, across) < 0) bends = bends.zwxy;
+            if (swap) bends = bends.zwxy;
             var inward = math.normalizesafe(new float2(-across.y,across.x)) * (index == 0 ? 1 : -1);
             Section Bend(float t)
             {
@@ -663,8 +761,8 @@ namespace Automatic_Stairs
             }
             if (join.Bends.HasValue) outer = Bend(0);
 
-            // Retain the structural mitre, but carry the neighbouring deck
-            // material to the straight joint immediately above the last tread.
+            // Mitred transitions carry the neighbouring finish to the last
+            // tread. A full corner uses its owner's finish throughout.
             if (Steps > 0 && upper && connected && join.Bridge.HasValue)
             {
                 LandingFinish = join.Bridge.Value;
@@ -672,7 +770,28 @@ namespace Automatic_Stairs
                 Deck(inner, outer, joint:true, surface:LandingTop);
             }
             else Deck(inner, outer, joint: Steps != 0);
-            if (join.Bends.HasValue)
+            if (join.CornerBack.HasValue)
+            {
+                cornerFront = outer;
+                var back = join.CornerBack.Value;
+                float2 open = back.xy - Origin.xz, closed = back.zw - Origin.xz;
+                var backOpen = new float3(open.x, inner.Height, open.y);
+                var backClosed = new float3(closed.x, inner.Height, closed.y);
+                outer = swap ? new Section(backClosed, backOpen) : new Section(backOpen, backClosed);
+                var front = cornerFront.Value;
+                Deck(front, outer);
+
+                // Stop one rail at the mouth. Wrap the other around the back
+                // and share exactly one post at each end of the opening.
+                bool sharedNear = swap == (index == 1);
+                LandingRail(swap ? inner.Right : inner.Left, swap ? front.Right : front.Left,
+                    !sharedNear || !join.SharedLeftPost);
+                var outside = swap ? front.Left : front.Right;
+                LandingRail(swap ? inner.Left : inner.Right, outside, true);
+                LandingRail(outside, backClosed, true);
+                LandingRail(backClosed, backOpen, sharedNear || !join.SharedLeftPost);
+            }
+            else if (join.Bends.HasValue)
             {
                 LandingRail(inner.Left, outer.Left, math.distance(inner.Left,outer.Left) > 0.75f);
                 LandingRail(inner.Right, outer.Right, math.distance(inner.Right,outer.Right) > 0.75f);
@@ -686,7 +805,8 @@ namespace Automatic_Stairs
                 }
             }
             var drop = new float3(0, StructureDepth, 0);
-            Seats[index] = Origin + math.lerp(inner.Center, outer.Center, 0.35f) - drop;
+            Seats[index] = Origin + (cornerFront.HasValue ? (cornerFront.Value.Center + outer.Center) * 0.5f :
+                math.lerp(inner.Center, outer.Center, 0.35f)) - drop;
             m_Across[index] = math.normalizesafe(inner.Right - inner.Left);
             if (fill)
             {
@@ -706,7 +826,7 @@ namespace Automatic_Stairs
                 Quad(Concrete, outer.Left, outer.Right, outer.Right - drop, outer.Left - drop,
                      new float3(outward.x, 0, outward.y));
 
-            if (!join.Bends.HasValue && connected && (join.ContinueRails || sideRails))
+            if (!join.CornerBack.HasValue && !join.Bends.HasValue && connected && (join.ContinueRails || sideRails))
             {
                 if (join.Posts.HasValue)
                 {

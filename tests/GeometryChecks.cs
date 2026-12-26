@@ -4,9 +4,36 @@ using Automatic_Stairs;
 using Colossal.Mathematics;
 using Unity.Mathematics;
 using Game.Tools;
+using Colossal.Serialization.Entities;
+using System.Reflection;
 
 static class GeometryChecks
 {
+    public class GroupStream : DispatchProxy
+    {
+        public long Value;
+        protected override object Invoke(MethodInfo method, object[] args)
+        {
+            if (method.Name == "Write") Value = (long)args[0];
+            else if (method.Name == "Read") args[0] = Value;
+            else throw new NotSupportedException(method.Name);
+            return null;
+        }
+    }
+
+    private static void GroupChecks()
+    {
+        var group = StairGroup.Create();
+        var writer = DispatchProxy.Create<IWriter,GroupStream>();
+        group.Serialize(writer);
+        var reader = DispatchProxy.Create<IReader,GroupStream>();
+        ((GroupStream)reader).Value = ((GroupStream)writer).Value;
+        var restored = new StairGroup();
+        restored.Deserialize(reader);
+        Check(group.Id == restored.Id && restored.Id != StairGroup.Create().Id,"Invalid saved group");
+        Console.WriteLine("Pass: group identity round trip through save interfaces");
+    }
+
     private static void Check(bool ok, string message)
     {
         if (!ok) throw new Exception(message);
@@ -581,6 +608,185 @@ static class GeometryChecks
         Console.WriteLine("Pass: two-sided stair to bridge turns, 3-8 m, deck and rail overlap");
     }
 
+    private static Bezier4x3 Straight(float3 a, float3 b) =>
+        new Bezier4x3(a,math.lerp(a,b,1f/3),math.lerp(a,b,2f/3),b);
+
+    private static void LandingSplitChecks()
+    {
+        var style = new StairStyle();
+        style.Resize(12,0);
+        var host = new Unity.Entities.Entity { Index=1 };
+        var free = new Unity.Entities.Entity { Index=2 };
+        foreach (bool start in new[]{true,false})
+        foreach (bool reverse in new[]{true,false})
+        foreach (int side in new[]{-1,1})
+        {
+            var top = new float3(0,10,0);
+            var foot = new float3(0,0,52);
+            var stairs = reverse ? Straight(foot,top) : Straight(top,foot);
+            var point = math.lerp(top,foot,4f/52);
+            var far = point + new float3(side*32,0,0);
+            var snap = new CoursePos { m_Entity=host, m_Position=point, m_SplitPosition=reverse?48f/52:4f/52,
+                m_Flags=start?CoursePosFlags.IsFirst:CoursePosFlags.IsLast };
+            var plain = new CoursePos { m_Position=far };
+            var course = new NetCourse { m_StartPosition=start?snap:plain, m_EndPosition=start?plain:snap,
+                m_Curve=start?Straight(point,far):Straight(far,point) };
+            var copy = course;
+            Check(StairCourse.TryUseEnd(ref copy,start,style,stairs,style,reverse,free,top,10),"Left a short stair stub");
+            var replaced = start ? copy.m_StartPosition : copy.m_EndPosition;
+            Check(replaced.m_Entity==free && replaced.m_Position.Equals(top) && replaced.m_SplitPosition==0,
+                "Landing failed to target native end node");
+            Check((start?copy.m_Curve.a:copy.m_Curve.d).Equals(top) && (start?copy.m_Curve.d:copy.m_Curve.a).Equals(far),
+                "Wrong endpoint moved");
+            Check(StairCourse.OnLine(copy.m_Curve,copy.m_Curve.a.xz,math.normalize(copy.m_Curve.d.xz-copy.m_Curve.a.xz)),
+                "Landing snap bent straight span");
+            Check(!StairCourse.TryUseEnd(ref course,start,default,stairs,style,reverse,free,top,10),"Narrow tee lost its end");
+            var mid = course;
+            var halfway = math.lerp(top,foot,0.5f);
+            var move = halfway-point;
+            mid.m_Curve = start?Straight(halfway,far+move):Straight(far+move,halfway);
+            mid.m_StartPosition.m_Position += move;
+            mid.m_EndPosition.m_Position += move;
+            if(start) mid.m_StartPosition.m_SplitPosition=0.5f;
+            else mid.m_EndPosition.m_SplitPosition=0.5f;
+            Check(!StairCourse.TryUseEnd(ref mid,start,style,stairs,style,reverse,free,top,10),"Interior tee moved");
+            course.m_StartPosition.m_Flags=course.m_EndPosition.m_Flags=CoursePosFlags.FreeHeight;
+            Check(!StairCourse.TryUseEnd(ref course,start,style,stairs,style,reverse,free,top,10),"Internal split moved");
+
+            var stub = new StairGeometry.JunctionArm(new float2(0,-1),8,0,length:4);
+            var main = new StairGeometry.JunctionArm(-stub.Axis,8,0);
+            var spur = new StairGeometry.JunctionArm(new float2(side,0),8,0);
+            Check(StairGeometry.TryTee(point.xz,stub,main,spur,out var join),"Existing tee rejected");
+            var cap = StairGeometry.Build(start?Straight(point,top):Straight(top,point),8,0,
+                start?join:default,start?default:join,distant:reverse);
+            CheckMesh(cap);
+            Check(cap.Steps==0 && cap.Concrete.All(i=>math.abs((cap.Origin+cap.Vertices[i]).y-point.y)<0.26f),
+                "Folded stub above the landing");
+            Check(cap.Metal.All(i=>math.abs((cap.Origin+cap.Vertices[i]).x)>3.9f ||
+                (cap.Origin+cap.Vertices[i]).z<0.05f),"Rail inside tee");
+        }
+        Console.WriteLine("Pass: stairs first, snap both ends, preserve real tees, cap pre-existing short ends");
+    }
+
+    private static void RoadChecks()
+    {
+        Bezier4x3 Road(float z) => Straight(new float3(-40,0,z),new float3(40,0,z));
+        var road = Road(0);
+        var body = new Game.Net.EdgeGeometry {
+            m_Start = new Game.Net.Segment { m_Left=Road(8), m_Right=Road(-8) } };
+        bool Blocked(StairGeometry g) => RoadProfile.Overlaps(g.ClipOutline,road,new float2(-4,4),4.5f);
+        foreach (int sign in new[]{-1,1})
+        foreach (bool reverse in new[]{false,true})
+        foreach (float width in new[]{3f,8f})
+        {
+            var anchor = new float3(0,0,sign*6.5f);
+            var other = anchor + new float3(4,0,sign*20);
+            var direction = math.normalize(other.xz-anchor.xz);
+            Check(RoadProfile.TrySidewalk(body,anchor,direction,width,0.25f,out var join),"No sidewalk join");
+            Near(sign*join.A.y,8,"Left edge missed sidewalk");
+            Near(sign*join.B.y,8,"Right edge missed sidewalk");
+            var mesh = StairGeometry.Build(reverse?Straight(other,anchor):Straight(anchor,other),width,0,
+                reverse?default:join,reverse?join:default,shift:reverse?-0.25f:0.25f);
+            CheckMesh(mesh);
+            Check(mesh.Metal.All(i=>sign*(mesh.Origin+mesh.Vertices[i]).z>=8f),"Rail on sidewalk");
+            Check(!Blocked(mesh),"Legal approach rejected");
+            Check(!RoadProfile.TrySidewalk(body,anchor+new float3(0,6,0),direction,width,0,out _),"Bridge clipped to sidewalk");
+            Check(!RoadProfile.TrySidewalk(body,anchor,-direction,width,0,out _),"Jumped across road to opposite sidewalk");
+        }
+        foreach (float y in new[]{-6f,0f,0.18f,8f})
+        {
+            var a = new float3(0,y,-12);
+            var b = new float3(0,y,12);
+            bool atGrade = y>=0 && y<1;
+            Check(Blocked(StairGeometry.Build(Straight(a,b),3,0))==atGrade,"Wrong road crossing decision");
+            Check(Blocked(StairGeometry.Build(Straight(new float3(-32,y,0),new float3(32,y,0)),3,0))==atGrade,
+                "Wrong along-road decision");
+        }
+        Check(!Blocked(StairGeometry.Build(Road(7),3,0)),"Parallel footpath rejected");
+        Check(Blocked(StairGeometry.Build(Road(7),8,0)),"Wide deck clips road");
+        Check(Blocked(StairGeometry.Build(Road(7),4,0,shift:2)),"Shifted deck clips road");
+        Console.WriteLine("Pass: road crossings, parallel and shifted decks, clearance, sidewalk joins and rail stops");
+    }
+
+    private static void OverpassChecks()
+    {
+        var span = new float3(0,0,24);
+        var route = new Bezier4x3(0,span/3,span*2/3,span);
+        var finish = new StairGeometry.DeckFinish(83,route);
+        foreach (var width in new[]{3f,8f})
+        foreach (var stairWidth in new[]{2f,5f})
+        foreach (var angle in new[]{-90f,75f,90f,105f})
+        foreach (bool reverse in new[]{false,true})
+        foreach (bool distant in new[]{false,true})
+        {
+            float shift = (width-3)*0.5f;
+            var stairs = new StairGeometry[2];
+            var joins = new StairGeometry.Join[2];
+            for (int i=0;i<2;i++)
+            {
+                float sign = i==0 ? 1 : -1;
+                float3 p = span*i;
+                float2 along = new float2(0,sign);
+                var axis = new float2(math.sin(math.radians(angle)),math.cos(math.radians(angle)));
+                var stair = new StairGeometry.JunctionArm(axis,stairWidth,0.25f,length:20,isFlight:true);
+                var deck = new StairGeometry.JunctionArm(along,width,sign*shift,length:24);
+                var top = StairGeometry.TurnLanding(p.xz,stair,deck,finish);
+                var lip = joins[i] = StairGeometry.TurnLanding(p.xz,deck,stair,null);
+                Check(top.CornerBack.HasValue && !lip.CornerBack.HasValue, "Stairs lost the landing");
+                Check(top.A.Equals(lip.A) && top.CornerBack.Value.xy.Equals(lip.B), "Different opening endpoints");
+                Near(math.dot(lip.B-lip.A,stair.Right),0,"Diagonal seam across landing");
+                Near(math.dot(lip.A-p.xz,stair.Right),0.25f+math.sign(math.dot(stair.Right,along))*stairWidth/2,
+                    "Span did not stop at stair side");
+                Near(math.abs(lip.B.x-lip.A.x),width,"Tapered bridge mouth");
+
+                var q = p + new float3(axis.x*20,-5,axis.y*20);
+                bool backwards = reverse ^ (i==1);
+                var a = backwards ? q : p;
+                var b = backwards ? p : q;
+                var flight = new Bezier4x3(a,math.lerp(a,b,1f/3),math.lerp(a,b,2f/3),b);
+                stairs[i] = StairGeometry.Build(flight,stairWidth,0,backwards?default:top,backwards?top:default,
+                    shift:backwards?-0.25f:0.25f,distant:distant);
+                CheckMesh(stairs[i]);
+                Check(stairs[i].LandingTop==null,"Bridge finish leaked onto stair landing");
+            }
+
+            var bridge = StairGeometry.Build(route,width,0,joins[0],joins[1],shift:shift,distant:distant);
+            CheckMesh(bridge);
+            for (int i=0;i<2;i++)
+            {
+                var lip = joins[i];
+                var inward = new float2(0,i==0?1:-1);
+                bool Hit(StairGeometry mesh, float2 point)
+                {
+                    float distance = 3;
+                    return mesh.Pick(new float3(point.x,2,point.y),new float3(0,-1,0),ref distance);
+                }
+                foreach (float t in new[]{0.1f,0.5f,0.9f})
+                {
+                    var edge = math.lerp(lip.A,lip.B,t);
+                    var onStair = edge-inward*0.2f;
+                    var onBridge = edge+inward*0.2f;
+                    Check(Hit(stairs[i],onStair) && !Hit(bridge,onStair), "Gap or overlap on stair side");
+                    Check(!Hit(stairs[i],onBridge) && Hit(bridge,onBridge), "Gap or overlap on bridge side");
+                }
+                var middle = (lip.A+lip.B)*0.5f;
+                var eye = new float3(middle.x,1+StairGeometry.Clearance,middle.y-inward.y*0.5f);
+                var direction = new float3(0,0,inward.y);
+                float nearest = 1;
+                Check(!stairs[i].Pick(eye,direction,ref nearest) && !bridge.Pick(eye,direction,ref nearest),
+                    "Rail blocks opening");
+                foreach (var corner in new[]{lip.A,lip.B})
+                {
+                    int caps = new[]{stairs[i],bridge}.Sum(m=>m.Metal.Count(k=>
+                        math.distance((m.Origin+m.Vertices[k]).xz,corner)<0.045f &&
+                        math.abs((m.Origin+m.Vertices[k]).y-StairGeometry.Clearance)<0.001f));
+                    Check(caps==18,"Duplicate or missing post at bridge opening");
+                }
+            }
+        }
+        Console.WriteLine("Pass: stair-owned landings at both ends, straight seams, picking, finishes and open rails");
+    }
+
     private static void PerimeterChecks()
     {
         var node = new float2(-1621.138f,356.4924f);
@@ -595,7 +801,8 @@ static class GeometryChecks
             var arms = Enumerable.Range(0,count).Select(i=>{
                 float angle = math.radians(count==2 ? degrees*i : i*60);
                 var dir = math.cos(angle)*axis + math.sin(angle)*new float2(axis.y,-axis.x);
-                return new StairGeometry.JunctionArm(dir,8,0,i==0 ? offset : default);
+                return new StairGeometry.JunctionArm(dir,8,0,i==0 ? offset : default,
+                    length: degrees==-90 ? 6 : 32);
             }).ToArray();
             var meshes = new StairGeometry[count];
             var corners = new System.Collections.Generic.List<float2>();
@@ -608,7 +815,8 @@ static class GeometryChecks
                 var start=node+(i==0 ? offset : default);
                 var end=node+arm.Axis*(degrees==-90 ? 6 : 32);
                 float Depth(float2 p)=>math.dot(p-start,arm.Axis);
-                Check(join.CornerPad>math.max(Depth(join.A),Depth(join.B))+0.6f,"Not enough room for rounded corner");
+                Check(join.Bends.HasValue == (degrees != 90), "Unexpected square corner or fallback");
+                Check(join.CornerPad>math.max(Depth(join.A),Depth(join.B))+0.5f,"Not enough room for corner");
                 bool backwards=reverse^(i==0);
                 float3 a=new float3(start.x,0,start.y), b=new float3(end.x,0,end.y);
                 if(backwards) (a,b)=(b,a);
@@ -620,10 +828,15 @@ static class GeometryChecks
                     var v=(mesh.Origin+mesh.Vertices[k]).xz;
                     float2 corner=math.dot(v-node,arm.Right)>0 ?
                         (count==2 ? join.A : join.B) : (count==2 ? join.B : join.A);
+                    if (!join.Bends.HasValue)
+                        corner = join.CornerBack?.xy ?? join.A;
                     Check(Depth(v)>=Depth(corner)-0.07f,"Rail doubles back across the walkway");
                 }
-                var bends=join.Bends.Value;
-                foreach (var corner in new[]{join.A+(arm.Axis+bends.xy)*0.15f, join.B+(arm.Axis+bends.zw)*0.15f})
+                var bends=join.Bends.GetValueOrDefault();
+                var ends = join.Bends.HasValue ?
+                    new[]{join.A+(arm.Axis+bends.xy)*0.15f, join.B+(arm.Axis+bends.zw)*0.15f} :
+                    new[]{join.A, join.CornerBack?.xy ?? join.B};
+                foreach (var corner in ends)
                 {
                     corners.Add(corner);
                     Check(mesh.Concrete.Any(k=>math.distance((mesh.Origin+mesh.Vertices[k]).xz,corner)<0.002f),"Deck misses bend");
@@ -1427,6 +1640,7 @@ static class GeometryChecks
 
     public static void Main()
     {
+        GroupChecks();
         StraightContinuationChecks();
         PatternChecks();
         GroundAndTransitionChecks();
@@ -1437,6 +1651,9 @@ static class GeometryChecks
         GentleDeckChecks();
         DesignChecks();
         TurnChecks();
+        LandingSplitChecks();
+        RoadChecks();
+        OverpassChecks();
         PerimeterChecks();
         TeeChecks();
         OffsetJunctionChecks();

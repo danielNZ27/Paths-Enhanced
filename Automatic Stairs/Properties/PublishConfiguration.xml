@@ -17,9 +17,9 @@ In Cities: Skylines II, **Paths Enhanced** adds a new button to the **Pathways**
 
 Hover over a placed section with the normal cursor to see its outline. Click to open the editor on the left and choose one of three modes.
 
-- **Auto** (the default) keeps paths that follow the ground smooth. Elevated sections become stairs at a grade of **3%** or more.
-- **Stairs** adds steps when the route changes height. Flat sections remain level paths.
-- **Overpass/Path** creates a continuous sloped deck without steps, for raised paths and footbridges.
+- **Auto** (the default) chooses between stairs and a smooth path.
+- **Stairs** forces steps on slopes.
+- **Overpass/Path** keeps the path smooth.
 
 Each section remembers its mode when you save your city. Modes keep the section's endpoints in place, so draw a route through the elevations you want and join it to your pedestrian network where needed.
 
@@ -38,16 +38,26 @@ Drag the **L** or **R** handle to move one edge, or widen both sides together. S
 - Use **Copy design** and **Paste design** to reuse a style without changing the destination section's width or position.
 - Open **Randomize** and tick the parts you want to change. Unticked parts, width, position and stair mode stay the same.
 - **Select all connected paths** highlights connected Paths Enhanced sections for group editing. Change one setting, such as lighting, while keeping each section's other settings. Choose **Edit this section only** to return to the original section.
+- **Group selected paths** saves the selection with your city. Click any member to select the group again. **Ungroup paths** removes the grouping and keeps the paths in place.
 - **Apply current design to all connected paths** copies the design to other connected Paths Enhanced sections. It keeps each section's width, position and mode. Ordinary paths can connect sections but keep their original appearance.
-- Choose **Revert** before leaving the editor to undo the current edits, including changes to connected sections. Choose **Done** to keep them.
+- Choose **Revert** before leaving the editor to undo design changes, including changes to connected sections. Choose **Done** to keep them.
 
 ## Connections
 
 Snap to a path or sidewalk for a clean join. Landings and railings update automatically when you widen a section. Tight turns, steep terrain and crowded junctions can still leave small visual gaps.
-    </LongDescription>
-    <!--Thumbnail-->
+
+## Disclosure
+
+This mod was created with the help of AI. I know some people arent a fan of that, if so this mod isnt for you.
+
+Reach out with any questions on Discord or in the comments
+	</LongDescription>
+	<!--Thumbnail-->
     <Thumbnail Value="Properties/Images/PathsEnhanced.jpeg" />
     <!--Screenshot, can be set multiple times-->
+    <Screenshot Value="Properties/Images/DesignVariations.jpg" />
+    <Screenshot Value="Properties/Images/PedestrianOverpass.jpg" />
+    <Screenshot Value="Properties/Images/HillsideShortcut.jpg" />
     <Screenshot Value="Properties/Images/PathEditor.png" />
     <Screenshot Value="Properties/Images/HandrailsAndSupports.png" />
     <Screenshot Value="Properties/Images/FinishPicker.png" />
@@ -56,7 +66,7 @@ Snap to a path or sidewalk for a clean join. Landings and railings update automa
     <!--Link to the forum post where the mod can be discussed-->
     <ForumLink Value="https://forum.paradoxplaza.com/forum/threads/advanced-stairways.1955838" />
     <!--Version of the mod-->
-    <ModVersion Value="1.3" />
+    <ModVersion Value="1.4" />
     <!--Recommended version of the base game to use the mod-->
     <GameVersion Value="1.7.*" />
     <!--Dependency for the mod, can be set multiple times-->
@@ -66,28 +76,23 @@ Snap to a path or sidewalk for a clean join. Landings and railings update automa
     <!--Change log for new version. Single line or multi line. Supports minimal markdown subset-->
     <!--<ChangeLog Value="" />-->
     <ChangeLog>
-## 1.3 — Connected editing, furniture and lighting
+## 1.4 — Saved path groups and cleaner connections
 
-### Edit one section or a whole route
+### Save a group of paths
 
-- The editor now opens on the left and follows the game's building and citizen panels. Hover over a section to see its outline, then click to edit.
-- **Select all connected paths** highlights the group and shows how many sections are selected. Change just the handrails, for example, and each section keeps its own surface and lighting.
-- **Apply current design to all connected paths** copies the whole design while preserving each section's width, position and mode. **Revert** restores the original designs before you leave the editor.
-- **Randomize** now lets you tick surface, handrails, supports, furniture and lighting separately. Click **Randomize selected** as often as you like without leaving the checklist. Selected sections share the same random choices. Unticked parts stay as they were.
+Choose **Select all connected paths**, then **Group selected paths**. Click any member to select the whole group again, even after reloading your city.
 
-### Furniture and lighting
+Use **Edit this section only** to make a one-off change, or **Ungroup paths** to remove the group without changing the paths.
 
-- Add benches, planters or an alternating **Promenade** layout. Pedestrians can sit on free benches.
-- On paths at least 6.5 m wide, mix a middle row with furniture along both edges. Try central planters with benches on the sides, or place benches back to back in the middle.
-- Choose furniture finishes and set the style, colour and placement of lights. Lights come on at dusk.
-- Adjust furniture and lighting density independently. Choose **Even**, **Natural** or **Loose** spacing and use **Shuffle** to try another arrangement.
+### Stairs and overpasses
 
-### Placement and selection fixes
+- At right-angle turns with enough room, each stair now includes its full top landing. The overpass meets the landing along a straight edge, so each section keeps its own finish.
+- Fixed a case where building the stairs first and adding the span later left a small, folded stair section at the corner. Existing short ends at T-junctions now form a landing when there is too little room for steps.
 
-- **Auto** keeps paths smooth when they follow uneven ground.
-- Fixed cases where long stair runs or straight extensions after stairs showed **Invalid shape**.
-- Improved railing alignment around bends and multi-way junctions on raised paths.
-- Fixed a case where hidden hillside terrain blocked clicks on visible stairs.
+### Roads and sidewalks
+
+- New paths can no longer run through traffic lanes at road level. Overpasses with enough clearance can still cross roads.
+- Handrails now stop at the outer edge of the sidewalk, leaving the footpath clear.
     </ChangeLog>
     <!--External link, can be set multiple times. supported types are "discord", "github", "youtube", "twitch", "twitter", "x", "paypal", "patreon", "buymeacoffee", "kofi", "crowdin", "gitlab", "gofundme", "bluesky"-->
     <ExternalLink Type="github" Url="https://github.com/danielNZ27/Advanced-Stairways" />

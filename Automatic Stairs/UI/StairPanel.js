@@ -1,4 +1,4 @@
-(function (style, editing, session, finishes, catalog, connectedResult, connectedCount, randomParts) {
+(function (style, editing, session, finishes, catalog, connectedResult, connectedCount, randomParts, grouped) {
     var id = "automatic-stair-options";
     if (!document.body) return;
     var existing = document.getElementById(id);
@@ -97,7 +97,7 @@
     var body = box(panel, column + "min-height:0;flex-shrink:1;");
     var multi = editing && connectedCount > 1;
     if (multi) box(body, center + "height:30rem;flex-shrink:0;background-color:" + active + ";font-weight:700;",
-        connectedCount + " sections selected");
+        connectedCount + (grouped ? " sections grouped" : " sections selected"));
     var viewport = box(body, column + "min-height:0;flex-shrink:1;overflow:hidden;position:relative;" +
         "background-color:var(--panelColorNormal);backdrop-filter:var(--panelBlur);");
     var content = box(viewport, column + "flex-shrink:0;padding:4rem 10rem 10rem;");
@@ -209,7 +209,7 @@
         return selected[17] === 2 || (selected[17] === 0 && autoLevel);
     }
     function updateModePresentation() {
-        if (editing && pageTitle) pageTitle.textContent = multi ? "Edit connected paths" :
+        if (editing && pageTitle) pageTitle.textContent = grouped ? "Edit path group" : multi ? "Edit connected paths" :
             "Edit " + (isOverpass() ? "Overpass/Path" : "Stairs");
         if (furnitureRow) furnitureRow.style.display = multi || isOverpass() ? "flex" : "none";
     }
@@ -295,7 +295,8 @@
             });
         }
         showDirections();
-        var tip = multi ? "Only the settings you change apply to every section." :
+        var tip = grouped ? "Select any member to edit this group again." :
+            multi ? "Only the settings you change apply to every section." :
             connectedCount === 1 ? "No other connected Paths Enhanced sections." :
             editing ? "Drag L or R to move one edge." : "Use the normal cursor to edit a placed section.";
         var note = hint(content, tip);
@@ -317,9 +318,12 @@
             clipboardResult = 0;
         }
         if (editing) {
-            button(footer, center + "height:34rem;margin:0 10rem 5rem;font-size:var(--fontSizeS);",
+            var selection = box(footer, line + "margin:0 10rem 5rem;");
+            button(selection, center + grow + "height:34rem;font-size:var(--fontSizeS);",
                 multi ? "Edit this section only" : "Select all connected paths",
                 function () { select(18, 1); }, multi ? active : ink);
+            if (multi) button(selection, center + grow + "height:34rem;margin-left:5rem;font-size:var(--fontSizeS);",
+                grouped ? "Ungroup paths" : "Group selected paths", function () { select(18, 2); });
             button(footer, center + "height:34rem;margin:0 10rem;font-size:var(--fontSizeS);", "Apply current design to all connected paths", function () {
                 select(18, 0);
             });
@@ -633,4 +637,4 @@
     ["mousedown","mouseup","click","dblclick","wheel"].forEach(function (name) {
         panel.addEventListener(name, function (e) { e.stopPropagation(); });
     });
-})(__STYLE__, __EDITING__, __SESSION__, __FINISHES__, __CATALOG__, __CONNECTED_RESULT__, __CONNECTED_COUNT__, __RANDOM_PARTS__);
+})(__STYLE__, __EDITING__, __SESSION__, __FINISHES__, __CATALOG__, __CONNECTED_RESULT__, __CONNECTED_COUNT__, __RANDOM_PARTS__, __GROUPED__);

@@ -24,6 +24,8 @@ namespace Automatic_Stairs
         internal bool ApplyConnectedDesignRequested;
         internal bool RevertConnectedDesignRequested;
         internal bool ToggleConnectedRequested;
+        internal bool ToggleGroupRequested;
+        internal bool GroupSelected { get; private set; }
         internal readonly List<(int Group, int Option, int Seed)> ConnectedEdits = new List<(int, int, int)>();
         private int m_ConnectedCount;
         private int m_RandomParts = 31;
@@ -62,6 +64,7 @@ namespace Automatic_Stairs
             m_ConnectedCount = 0;
             m_RollPending = false;
             ToggleConnectedRequested = false;
+            ToggleGroupRequested = GroupSelected = false;
             ConnectedEdits.Clear();
             ApplyConnectedDesignRequested = false;
             RevertConnectedDesignRequested = false;
@@ -138,6 +141,7 @@ namespace Automatic_Stairs
                     .Replace("__CLIP_RESULT__", m_ClipboardResult.ToString())
                     .Replace("__CONNECTED_RESULT__", ConnectedDesignResult.ToString())
                     .Replace("__CONNECTED_COUNT__", m_ConnectedCount.ToString())
+                    .Replace("__GROUPED__", GroupSelected ? "true" : "false")
                     .Replace("__RANDOM_PARTS__", m_RandomParts.ToString())
                     .Replace("__FLAT__", m_Flat ? "true" : "false")
                     .Replace("__AUTO_LEVEL__", m_AutoLevel ? "true" : "false")
@@ -163,8 +167,9 @@ namespace Automatic_Stairs
             m_Reload = true;
         }
 
-        internal void ConnectedSelection(int count)
+        internal void ConnectedSelection(int count, bool grouped = false)
         {
+            GroupSelected = grouped;
             m_ConnectedCount = count;
             m_Reload = true;
             Grip = 0;
@@ -179,6 +184,7 @@ namespace Automatic_Stairs
             {
                 if (option == 0) ApplyConnectedDesignRequested = true;
                 else if (option == 1) ToggleConnectedRequested = true;
+                else if (option == 2 && m_ConnectedCount > 1) ToggleGroupRequested = true;
                 return;
             }
             if (group == 12)

@@ -46,7 +46,7 @@ namespace Automatic_Stairs
             }
         }
 
-        internal void Refit(Entity entity, Entity stairs, bool preview)
+        private void Refit(Entity entity, Entity stairs, bool preview)
         {
             var edge = EntityManager.GetComponentData<Edge>(entity);
             var curve = EntityManager.GetComponentData<Curve>(entity).m_Bezier;
@@ -122,7 +122,6 @@ namespace Automatic_Stairs
             if (!JunctionProfile.FitStraightJoin(ref first, ref second, anchor, width)) return;
             WriteApproach(self, first);
             WriteApproach(other, second);
-            if (preview) Mod.log.Info($"Rebuilt straight landing at {anchor} between {self} and {other}.");
         }
 
         private void AlignApproaches(Entity vertex, bool preview, Entity stairs, float3 anchor, float2 outward)
@@ -138,7 +137,10 @@ namespace Automatic_Stairs
                     EntityManager.HasComponent<Road>(other) || !EntityManager.HasComponent<Curve>(other)) continue;
                 if (preview && (EntityManager.GetComponentData<Temp>(other).m_Flags & TempFlags.Delete) != 0) continue;
                 var prefab = EntityManager.GetComponentData<PrefabRef>(other).m_Prefab;
-                if (!EntityManager.HasComponent<PathwayData>(prefab) || !EntityManager.HasComponent<PlaceableNetData>(prefab))
+                // Custom joins already share a mesh boundary. Regrading both
+                // stair arms on every visit made the last edge processed win.
+                if (prefab == stairs || !EntityManager.HasComponent<PathwayData>(prefab) ||
+                    !EntityManager.HasComponent<PlaceableNetData>(prefab))
                     continue;
                 var edge = EntityManager.GetComponentData<Edge>(other);
                 bool atEnd = edge.m_End == vertex;
@@ -153,37 +155,18 @@ namespace Automatic_Stairs
                 // Short path pieces inherit steep handles from either stair.
                 // Fit both halves to the same plane so refitting the opposite
                 // junction cannot leave a hump at the midpoint.
-                if (prefab != stairs && EntityManager.HasComponent<EdgeGeometry>(other) &&
-                    math.distance(path.a.xz, path.d.xz) <= 32f &&
-                    math.abs(path.a.y - path.d.y) <= 0.6f &&
-                    math.abs((atEnd ? path.d.y : path.a.y) - anchor.y) <= 0.25f)
+                bool aligned = EntityManager.HasComponent<EdgeGeometry>(other) &&
+                    math.abs((atEnd ? path.d.y : path.a.y) - anchor.y) <= 0.25f;
+                bool grade = aligned && math.distance(path.a.xz, path.d.xz) <= 32f && math.abs(path.a.y - path.d.y) <= 0.6f;
+                bool flat = aligned && math.abs(path.a.y - path.d.y) <= 0.15f;
+                if (grade)
                 {
                     var body = EntityManager.GetComponentData<EdgeGeometry>(other);
                     Grade(ref body.m_Start, path);
                     Grade(ref body.m_End, path);
                     EntityManager.SetComponentData(other, body);
-                    Grade(ref node.m_Left, path);
-                    Grade(ref node.m_Right, path);
-                    JunctionProfile.Grade(ref node.m_Middle, path.a, path.d);
-                    if (links.Length == 2)
-                    {
-                        JunctionProfile.KeepClear(ref node.m_Left.m_Left, anchor.xz, outward);
-                        JunctionProfile.KeepClear(ref node.m_Left.m_Right, anchor.xz, outward);
-                        JunctionProfile.KeepClear(ref node.m_Right.m_Left, anchor.xz, outward);
-                        JunctionProfile.KeepClear(ref node.m_Right.m_Right, anchor.xz, outward);
-                        JunctionProfile.KeepClear(ref node.m_Middle, anchor.xz, outward);
-                        Measure(ref node.m_Left);
-                        Measure(ref node.m_Right);
-                    }
-                    if (atEnd) EntityManager.SetComponentData(other, new EndNodeGeometry { m_Geometry = node });
-                    else EntityManager.SetComponentData(other, new StartNodeGeometry { m_Geometry = node });
-                    continue;
                 }
-
-                bool flat = prefab != stairs && math.abs(path.a.y - path.d.y) <= 0.15f &&
-                            math.abs((atEnd ? path.d.y : path.a.y) - anchor.y) <= 0.25f &&
-                            EntityManager.HasComponent<EdgeGeometry>(other);
-                if (flat)
+                else if (flat)
                 {
                     var body = EntityManager.GetComponentData<EdgeGeometry>(other);
                     var part = atEnd ? body.m_End : body.m_Start;
@@ -199,12 +182,18 @@ namespace Automatic_Stairs
 
                 // Multiple approaches share a junction. Only a one-to-one
                 // path connection can safely move its horizontal seam.
-                bool trim = links.Length == 2 && prefab != stairs;
-                Fit(ref node.m_Left.m_Left, anchor, outward, flat, trim);
-                Fit(ref node.m_Left.m_Right, anchor, outward, flat, trim);
-                Fit(ref node.m_Right.m_Left, anchor, outward, flat, trim);
-                Fit(ref node.m_Right.m_Right, anchor, outward, flat, trim);
-                Fit(ref node.m_Middle, anchor, outward, flat, trim);
+                bool trim = links.Length == 2;
+                void Fit(ref Bezier4x3 curve)
+                {
+                    if (grade) JunctionProfile.Grade(ref curve,path.a,path.d);
+                    else JunctionProfile.MeetLanding(ref curve,anchor.y,flat);
+                    if (trim) JunctionProfile.KeepClear(ref curve,anchor.xz,outward);
+                }
+                Fit(ref node.m_Left.m_Left);
+                Fit(ref node.m_Left.m_Right);
+                Fit(ref node.m_Right.m_Left);
+                Fit(ref node.m_Right.m_Right);
+                Fit(ref node.m_Middle);
                 Measure(ref node.m_Left);
                 Measure(ref node.m_Right);
                 node.m_Bounds.min = math.min(node.m_Bounds.min, math.min(node.m_Left.m_Left.d, node.m_Right.m_Right.d));
@@ -212,12 +201,6 @@ namespace Automatic_Stairs
                 if (atEnd) EntityManager.SetComponentData(other, new EndNodeGeometry { m_Geometry = node });
                 else EntityManager.SetComponentData(other, new StartNodeGeometry { m_Geometry = node });
             }
-        }
-
-        private static void Fit(ref Bezier4x3 curve, float3 anchor, float2 outward, bool flat, bool trim)
-        {
-            JunctionProfile.MeetLanding(ref curve, anchor.y, flat);
-            if (trim) JunctionProfile.KeepClear(ref curve, anchor.xz, outward);
         }
 
         private static void Grade(ref Segment part, Bezier4x3 path)

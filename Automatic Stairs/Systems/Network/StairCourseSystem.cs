@@ -46,13 +46,15 @@ namespace Automatic_Stairs
                 foreach (var id in entities)
                 {
                     var def = EntityManager.GetComponentData<CreationDefinition>(id);
-                    if (def.m_Prefab != prefab && def.m_Original == Entity.Null && def.m_Owner == Entity.Null &&
-                        (def.m_Flags & (CreationFlags.SubElevation | CreationFlags.Delete)) == CreationFlags.SubElevation &&
-                        EntityManager.HasComponent<PathwayData>(def.m_Prefab) && EntityManager.HasComponent<NetGeometryData>(def.m_Prefab)
-                        && !m_Placed.IsEmptyIgnoreFilter)
-                        JoinLandings(id, def);
-                    if (def.m_Prefab != prefab || def.m_Original != Entity.Null || def.m_Owner != Entity.Null ||
+                    if (def.m_Original != Entity.Null || def.m_Owner != Entity.Null ||
                         (def.m_Flags & (CreationFlags.SubElevation | CreationFlags.Delete)) != CreationFlags.SubElevation) continue;
+                    if (def.m_Prefab != prefab)
+                    {
+                        if (EntityManager.HasComponent<PathwayData>(def.m_Prefab) &&
+                            EntityManager.HasComponent<NetGeometryData>(def.m_Prefab) && !m_Placed.IsEmptyIgnoreFilter)
+                            JoinLandings(id, def);
+                        continue;
+                    }
                     var course = EntityManager.GetComponentData<NetCourse>(id);
                     if (StairCourse.Eligible(course)) m_Parts.Add((id, def.m_RandomSeed, course));
                 }
@@ -136,42 +138,67 @@ namespace Automatic_Stairs
             EntityManager.SetComponentData(id, def);
         }
 
+        private void SnapOpenEnd(ref NetCourse course, bool start)
+        {
+            var snap = start ? course.m_StartPosition : course.m_EndPosition;
+            var id = snap.m_Entity;
+            if (!EntityManager.HasComponent<Game.Net.Edge>(id) || !EntityManager.HasComponent<StairStyle>(id) ||
+                !EntityManager.HasComponent<PrefabRef>(id) || EntityManager.GetComponentData<PrefabRef>(id).m_Prefab != m_Prefabs.StairEntity ||
+                !EntityManager.HasComponent<Game.Net.Curve>(id) || EntityManager.HasComponent<Temp>(id) ||
+                EntityManager.HasComponent<Deleted>(id)) return;
+            var edge = EntityManager.GetComponentData<Game.Net.Edge>(id);
+            bool end = snap.m_SplitPosition > 0.5f;
+            Entity node = end ? edge.m_End : edge.m_Start;
+            if (!EntityManager.HasComponent<Game.Net.Node>(node) || !EntityManager.HasBuffer<Game.Net.ConnectedEdge>(node)) return;
+            foreach (var link in EntityManager.GetBuffer<Game.Net.ConnectedEdge>(node,true))
+                if (link.m_Edge != id && !EntityManager.HasComponent<Deleted>(link.m_Edge) &&
+                    !EntityManager.HasComponent<Temp>(link.m_Edge)) return;
+            float2 elevation = EntityManager.HasComponent<Game.Net.Elevation>(node) ?
+                EntityManager.GetComponentData<Game.Net.Elevation>(node).m_Elevation : default;
+            var style = World.GetExistingSystemManaged<StairRenderSystem>().DrawingStyle;
+            StairCourse.TryUseEnd(ref course, start, style, EntityManager.GetComponentData<Game.Net.Curve>(id).m_Bezier,
+                EntityManager.GetComponentData<StairStyle>(id), end, node,
+                EntityManager.GetComponentData<Game.Net.Node>(node).m_Position, elevation);
+        }
+
         private void Grade(int first, int last, float limit, ref TerrainHeightData terrain)
         {
-            var start = m_Parts[first].course;
-            var end = m_Parts[last].course;
-            float3 a = start.m_Curve.a, d = end.m_Curve.d;
+            var start = m_Parts[first];
+            var end = m_Parts[last];
+            float3 a = start.course.m_Curve.a, d = end.course.m_Curve.d;
             var direction = math.normalizesafe(d.xz - a.xz);
             bool straight = math.distance(a.xz, d.xz) <= limit;
-            float run = 0;
-            for (int i = first; i <= last; i++)
-            {
-                var curve = m_Parts[i].course.m_Curve;
-                straight &= StairCourse.OnLine(curve, a.xz, direction);
-                run += MathUtils.Length(curve.xz);
-            }
-            if (!math.isfinite(run) || run < 0.01f) return;
+            for (int i = first; straight && i <= last; i++)
+                straight = StairCourse.OnLine(m_Parts[i].course.m_Curve, a.xz, direction);
             if (first != last && straight)
             {
                 // These are disposable tool definitions only. No placed edge is removed.
-                var span = StairCourse.Span(start, end);
-                SetElevation(ref span, ref terrain);
-                EntityManager.SetComponentData(m_Parts[first].id, span);
+                start.course = StairCourse.Span(start.course, end.course);
                 for (int i = first + 1; i <= last; i++) EntityManager.DestroyEntity(m_Parts[i].id);
                 if (m_Reports++ < 8)
-                    Mod.log.Info($"Joined {last - first + 1} stair sections into a {run:F1} m run from {a.y:F2} to {d.y:F2}.");
-                return;
+                    Mod.log.Info($"Joined {last - first + 1} stair sections into a {math.distance(a.xz,d.xz):F1} m run.");
+                last = first;
             }
+
+            // Resolve both snaps before measuring the length used for grading.
+            SnapOpenEnd(ref start.course, true);
+            m_Parts[first] = start;
+            end = m_Parts[last];
+            SnapOpenEnd(ref end.course, false);
+            m_Parts[last] = end;
+            float run = 0;
+            for (int i = first; i <= last; i++) run += MathUtils.Length(m_Parts[i].course.m_Curve.xz);
+            if (!math.isfinite(run) || run < 0.01f) return;
 
             // Preserve horizontal bends and mandatory length splits. Their internal
             // nodes use distance along the route instead of the terrain profile.
-            float distance = 0, y = a.y;
+            float distance = 0, y = start.course.m_Curve.a.y;
             for (int i = first; i <= last; i++)
             {
                 var part = m_Parts[i];
                 var course = part.course;
                 distance += MathUtils.Length(course.m_Curve.xz);
-                float next = i == last ? d.y : math.lerp(a.y, d.y, distance / run);
+                float next = i == last ? end.course.m_Curve.d.y : math.lerp(start.course.m_Curve.a.y, end.course.m_Curve.d.y, distance / run);
                 StairCourse.SetGrade(ref course, y, next);
                 if (i > first) SetInternalElevation(ref course.m_StartPosition, ref terrain);
                 if (i < last) SetInternalElevation(ref course.m_EndPosition, ref terrain);
