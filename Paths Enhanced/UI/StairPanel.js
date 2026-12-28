@@ -63,12 +63,51 @@
         while (parent.firstChild) parent.removeChild(parent.firstChild);
     }
     function button(parent, css, label, click, color) {
-        var el = box(parent, "cursor:pointer;border-radius:var(--panelRadiusInnerSIP);coh-font-fit-mode:shrink;" + css, label);
+        var el = box(parent, "cursor:pointer;border-radius:var(--panelRadiusInnerSIP);coh-font-fit-mode:shrink;user-select:none;" + css, label);
         var base = color || ink;
         el.style.backgroundColor = base;
-        el.onmouseenter = function () { el.style.backgroundColor = base === active ? "var(--selectedColor-hover)" : hover; };
+        el.tabIndex = 0;
+        if (el.setAttribute) el.setAttribute("role", "button");
+        el.onmouseenter = function () { if (!el.disabled) el.style.backgroundColor = base === active ? "var(--selectedColor-hover)" : hover; };
         el.onmouseleave = function () { el.style.backgroundColor = base; };
-        el.onclick = click;
+        el.onfocus = function () { el.style.outline = "1rem solid " + accent; };
+        el.onblur = function () { el.style.outline = "none"; };
+        el.onclick = function () { if (!el.disabled) click(); };
+        el.onkeydown = function (e) {
+            if (!el.disabled && (e.key === "Enter" || e.key === " ")) {
+                e.preventDefault(); e.stopPropagation(); el.onclick();
+            }
+        };
+        return el;
+    }
+    function disable(el, disabled) {
+        el.disabled = disabled;
+        el.tabIndex = disabled ? -1 : 0;
+        el.style.opacity = disabled ? "0.4" : "1";
+        el.style.cursor = disabled ? "default" : "pointer";
+        if (el.setAttribute) el.setAttribute("aria-disabled", disabled ? "true" : "false");
+    }
+    function markSelected(el, selected) {
+        if (el.setAttribute) el.setAttribute("aria-pressed", selected ? "true" : "false");
+        return el;
+    }
+    function glyph(parent, name, size, css) {
+        var sizeCss = "width:" + size + "rem;height:" + size + "rem;flex-shrink:0;pointer-events:none;" + (css || "");
+        var source = "Media/" + name + ".svg";
+        // These vanilla glyphs are black alpha masks, just as in the game's
+        // tinted-icon and checkbox components. The dice already has white shading.
+        var tinted = ["Glyphs/ArrowLeft", "Glyphs/Checkmark", "Glyphs/Close", "Glyphs/ArrowCircular"].indexOf(name) !== -1;
+        var icon = tinted ? box(parent, sizeCss + "background-color:var(--normalTextColor);mask-image:url('" +
+            source + "');mask-size:contain;mask-position:center;mask-repeat:no-repeat;") : add(parent, "img", sizeCss);
+        if (!tinted) icon.src = source;
+        icon.glyphSource = source;
+        return icon;
+    }
+    function iconButton(parent, css, label, icon, click, color, description) {
+        var el = button(parent, css + "flex-direction:row-reverse;", label, click, color);
+        glyph(el, icon, 20, "margin-right:5rem;");
+        el.title = description || label;
+        if (el.setAttribute) el.setAttribute("aria-label", el.title);
         return el;
     }
     function picture(parent, icon, width, height) {
@@ -94,10 +133,14 @@
     var heading = box(header, line + grow);
     var toggle = button(header, center + "width:32rem;height:32rem;font-size:25rem;color:white;",
         editing ? "×" : "−", editing ? function () { select(3, 1); } : collapse, "transparent");
+    if (editing) {
+        toggle.textContent = "";
+        glyph(toggle, "Glyphs/Close", 20);
+        toggle.title = "Finish editing";
+        if (toggle.setAttribute) toggle.setAttribute("aria-label", toggle.title);
+    }
     var body = box(panel, column + "min-height:0;flex-shrink:1;");
     var multi = editing && connectedCount > 1;
-    if (multi) box(body, center + "height:30rem;flex-shrink:0;background-color:" + active + ";font-weight:700;",
-        connectedCount + (grouped ? " sections grouped" : " sections selected"));
     var viewport = box(body, column + "min-height:0;flex-shrink:1;overflow:hidden;position:relative;" +
         "background-color:var(--panelColorNormal);backdrop-filter:var(--panelBlur);");
     var content = box(viewport, column + "flex-shrink:0;padding:4rem 10rem 10rem;");
@@ -148,6 +191,7 @@
     function collapse() {
         open = !open;
         toggle.textContent = open ? "−" : "+";
+        toggle.title = open ? "Collapse options" : "Expand options";
         body.style.display = open ? "flex" : "none";
         layout();
     }
@@ -161,7 +205,7 @@
         layout();
         var titleBar = box(heading, line + grow);
         if (back) {
-            button(titleBar, center + "width:60rem;height:32rem;color:white;", "‹ Back", back, "transparent");
+            iconButton(titleBar, center + "width:72rem;height:32rem;color:white;", "Back", "Glyphs/ArrowLeft", back, "transparent");
         } else {
             add(titleBar, "img", "width:32rem;height:32rem;").src = "coui://automaticstairs/PathsEnhanced.png";
             if (!editing) {
@@ -178,13 +222,14 @@
     }
     function row(parent, label, value, icon, click, inactive) {
         var el = button(parent, line + "height:40rem;padding:0 6rem;", "", click, "transparent");
-        var preview = box(el, center + "width:40rem;margin-right:8rem;");
+        var preview = box(el, center + "width:44rem;margin-right:8rem;");
         var wide = typeof icon === "string";
         picture(preview, icon, wide ? 40 : 28, wide ? 24 : 28);
         if (inactive) preview.style.opacity = "0.55";
-        box(el, "color:var(--textColorDim);", label);
-        box(el, grow + muted + "opacity:0.84;text-align:right;coh-font-fit-mode:shrink;margin-left:6rem;", value);
-        box(el, "font-size:20rem;color:" + accent + ";margin-left:9rem;", "›");
+        box(el, "color:var(--normalTextColor);font-weight:500;", label);
+        box(el, grow + muted + "text-align:right;coh-font-fit-mode:shrink;margin-left:6rem;", value);
+        glyph(el, "Glyphs/ThickStrokeArrowRight", 15, "margin-left:9rem;opacity:0.8;");
+        el.title = label + ": " + value;
         return el;
     }
     function stepper(parent, group, title, maximum, format) {
@@ -199,8 +244,8 @@
             if (next < 0 || next > maximum) return;
             if (delta) select(group, next);
             value.textContent = format(next);
-            minus.style.opacity = next === 0 ? "0.35" : "1";
-            plus.style.opacity = next === maximum ? "0.35" : "1";
+            disable(minus, next === 0);
+            disable(plus, next === maximum);
         }
         change(0);
     }
@@ -214,36 +259,36 @@
         if (furnitureRow) furnitureRow.style.display = multi || isOverpass() ? "flex" : "none";
     }
     function modeSlider() {
-        // The centre stop is Auto (zero in saved styles). Each label and its
-        // part of the track share a hit area so dragging also works at UI scale.
+        // These are discrete network modes, not a continuous range.
+        // Keep click/drag switching for existing players while using equal-size selected buttons.
         var flat = __FLAT__;
-        var slider = box(content, line + "position:relative;height:54rem;margin:2rem 0 4rem;user-select:none;");
-        box(slider, "position:absolute;left:16.67%;right:16.67%;top:13rem;height:4rem;background-color:var(--activeColorNormal);border-radius:2rem;");
+        var slider = box(content, line + "height:38rem;margin:4rem 0 5rem;user-select:none;");
         var dragging = false, stops = [];
         function update() {
             stops.forEach(function (stop) {
                 var on = selected[17] === stop.mode;
-                stop.dot.style.backgroundColor = on ? accent : "var(--accentColorLight)";
-                stop.dot.style.width = stop.dot.style.height = on ? "16rem" : "9rem";
-                stop.label.style.color = on ? accent : "var(--textColorDimmer)";
+                stop.target.style.backgroundColor = on ? active : ink;
+                stop.target.style.borderColor = on ? accent : "transparent";
+                stop.label.style.color = on ? "var(--normalTextColor)" : "var(--textColorDimmer)";
                 stop.label.style.fontWeight = on ? "700" : "500";
+                markSelected(stop.target, on);
             });
             updateModePresentation();
         }
-        [1, 0, 2].forEach(function (mode) {
+        [1, 0, 2].forEach(function (mode, index) {
             var disabled = flat && mode === 1;
-            var target = box(slider, column + grow + "position:relative;align-items:center;height:54rem;cursor:" +
-                (disabled ? "default;opacity:0.45;" : "pointer;"));
-            var track = box(target, center + "height:30rem;width:100%;");
-            var dot = box(track, "border-radius:8rem;");
+            var target = button(slider, center + grow + "height:38rem;border:2rem solid transparent;" +
+                (index ? "margin-left:4rem;" : ""), "", choose);
             var label = box(target, "font-size:var(--fontSizeS);", ["Auto", "Stairs", "Overpass/Path"][mode]);
-            stops.push({ mode: mode, dot: dot, label: label });
+            target.title = ["Automatically use stairs or a smooth path based on the slope.",
+                "Use steps on a section with a height difference.", "Use a continuous smooth path or raised deck."][mode];
+            stops.push({ mode: mode, target: target, label: label });
+            disable(target, disabled);
             function choose() {
                 if (disabled || (mode === selected[17] && !multi)) return;
                 select(17, mode);
                 update();
             }
-            target.onclick = choose;
             target.onmousedown = function (e) {
                 if (e.button !== 0 || disabled) return;
                 dragging = true;
@@ -251,7 +296,9 @@
             };
             target.onmouseenter = function (e) {
                 if (dragging && e.buttons !== 0) choose();
+                if (!disabled) target.style.backgroundColor = selected[17] === mode ? "var(--selectedColor-hover)" : hover;
             };
+            target.onmouseleave = function () { target.style.backgroundColor = selected[17] === mode ? active : ink; };
         });
         slider.onmouseup = slider.onmouseleave = function () { dragging = false; };
         update();
@@ -266,19 +313,24 @@
             overview();
         };
         furnitureRow = null;
-        if (editing) modeSlider();
-        section("Appearance");
-        row(content, "Surface", finishName(selected[9]), finishIcon(selected[9]), function () {
-            materials(9, overview);
-        });
-        [0, 2, 15, 16].forEach(function (group) {
-            var item = designs[group], value = selected[group];
-            var inactive = value === item.none;
-            var icon = item.icon + (inactive ? 1 : value);
-            var itemRow = row(content, item.title, item.names[value], icon, function () { gallery(group); }, inactive);
-            if (group === 15) furnitureRow = itemRow;
-        });
-        updateModePresentation();
+        if (editing) {
+            // Scope belongs beside the settings it affects, not among design actions.
+            section("Selection");
+            var scope = box(content, line + "margin:4rem 0 2rem;");
+            box(scope, grow + "font-weight:700;", multi ?
+                connectedCount + (grouped ? " sections grouped" : " sections selected") : "This section");
+            button(scope, center + "height:34rem;padding:0 10rem;font-size:var(--fontSizeS);",
+                multi ? "Edit this section only" : "Select all connected paths",
+                function () { select(18, 1); }, multi ? active : ink);
+            if (multi) button(content, center + "height:32rem;margin-top:4rem;font-size:var(--fontSizeS);",
+                grouped ? "Ungroup paths" : "Group selected paths", function () { select(18, 2); });
+            var apply = button(content, center + "height:32rem;margin-top:4rem;font-size:var(--fontSizeS);",
+                "Apply current design to all connected paths", function () { select(18, 0); });
+            apply.title = "Copy this design to connected paths without moving or resizing them.";
+            disable(apply, connectedCount === 1);
+            section("Path type");
+            modeSlider();
+        }
         section("Dimensions");
         stepper(content, 4, "Walkway width", 12, function (i) { return (2 + i * 0.5).toFixed(1) + " m"; });
         var sides = box(content, line + "margin:5rem 6rem 0;");
@@ -287,26 +339,41 @@
         function showDirections() {
             clear(directions);
             [1, 0, 2].forEach(function (side, j) {
-                button(directions, center + grow + "height:32rem;font-size:14rem;" + (j ? "margin-left:4rem;" : ""),
+                markSelected(button(directions, center + grow + "height:32rem;font-size:14rem;" + (j ? "margin-left:4rem;" : ""),
                     ["Both", "Left", "Right"][side], function () {
                         select(6, side);
                         showDirections();
-                    }, selected[6] === side ? active : ink);
+                    }, selected[6] === side ? active : ink), selected[6] === side);
             });
         }
         showDirections();
+        section("Appearance");
+        row(content, "Surface", finishName(selected[9]), finishIcon(selected[9]), function () {
+            materials(9, overview);
+        });
+        [0, 2, 15, 16].forEach(function (group) {
+            var item = designs[group], value = selected[group];
+            var inactive = value === item.none;
+            // The overview must show the actual selected design, including None/Off.
+            var itemRow = row(content, item.title, item.names[value], item.icon + value, function () { gallery(group); }, inactive);
+            if (group === 15) furnitureRow = itemRow;
+        });
+        updateModePresentation();
         var tip = grouped ? "Select any member to edit this group again." :
             multi ? "Only the settings you change apply to every section." :
             connectedCount === 1 ? "No other connected Paths Enhanced sections." :
             editing ? "Drag L or R to move one edge." : "Use the normal cursor to edit a placed section.";
-        var note = hint(content, tip);
-        var tools = box(footer, line + "padding:8rem 10rem;");
+        // Status belongs in the pinned action area so it stays visible when options scroll.
+        var note = box(footer, muted + "text-align:center;padding:6rem 10rem 1rem;", tip);
+        var tools = box(footer, line + "padding:6rem 10rem 8rem;");
+        var toolIcons = ["Game/Icons/NewUI/Copy_Button2", "Game/Icons/NewUI/Paste_Button2", "Glyphs/Dice"];
+        var toolTips = ["Copy appearance settings to the clipboard", "Paste appearance without changing width or position", "Choose what to randomize"];
         ["Copy design", "Paste design", "Randomize"].forEach(function (label, i) {
-            button(tools, center + grow + "height:34rem;font-size:14rem;" + (i ? "margin-left:5rem;" : ""),
-                label, function () {
+            iconButton(tools, center + grow + "height:36rem;font-size:14rem;" + (i ? "margin-left:5rem;" : ""),
+                label, toolIcons[i], function () {
                     if (i === 2) randomMenu();
                     else select(i === 0 ? 13 : 14, 0);
-                });
+                }, ink, toolTips[i]);
         });
         if (clipboardResult) {
             note.textContent = ["", "Design copied", "Design pasted · Width and position kept", "No stair design on clipboard", "Clipboard unavailable"][clipboardResult];
@@ -318,15 +385,6 @@
             clipboardResult = 0;
         }
         if (editing) {
-            var selection = box(footer, line + "margin:0 10rem 5rem;");
-            button(selection, center + grow + "height:34rem;font-size:var(--fontSizeS);",
-                multi ? "Edit this section only" : "Select all connected paths",
-                function () { select(18, 1); }, multi ? active : ink);
-            if (multi) button(selection, center + grow + "height:34rem;margin-left:5rem;font-size:var(--fontSizeS);",
-                grouped ? "Ungroup paths" : "Group selected paths", function () { select(18, 2); });
-            button(footer, center + "height:34rem;margin:0 10rem;font-size:var(--fontSizeS);", "Apply current design to all connected paths", function () {
-                select(18, 0);
-            });
             if (connectedResult >= 0) {
                 note.textContent = connectedResult > 0
                     ? "Design applied to " + connectedResult + " connected Paths Enhanced section" + (connectedResult === 1 ? "" : "s")
@@ -336,10 +394,12 @@
                     note.style.color = "var(--textColorDimmer)";
                 }, 3000);
             }
-            var actions = box(footer, line + divider + "padding:8rem 10rem;margin-top:8rem;");
+            var actions = box(footer, line + divider + "padding:8rem 10rem;");
             ["Revert", "Done"].forEach(function (label, i) {
-                button(actions, center + grow + "height:34rem;font-weight:700;" + (i ? "margin-left:6rem;" : ""), label,
-                    function () { select(3, i); }, i ? active : ink);
+                iconButton(actions, center + (i ? "flex-grow:2;flex-basis:0;margin-left:6rem;" : grow) +
+                    "height:36rem;font-weight:700;", label, i ? "Glyphs/Checkmark" : "Glyphs/ArrowCircular",
+                    function () { select(3, i); }, i ? active : ink,
+                    i ? "Keep these changes and finish editing" : "Restore the design from when editing began");
             });
         }
     }
@@ -360,22 +420,25 @@
             parts = parts === 31 ? 0 : 31;
             update();
         });
-        var previews = [], descriptions = [];
+        var previews = [], descriptions = [], entries = [];
         var checks = options.map(function (item, i) {
             var entry = button(content, line + "height:52rem;padding:0 9rem;", "", function () {
                 parts ^= 1 << i;
                 update();
             }, "transparent");
+            entries.push(entry);
+            if (entry.setAttribute) entry.setAttribute("role", "checkbox");
             var preview = box(entry, center + "width:44rem;margin-right:10rem;");
             previews.push(preview);
             picture(preview, item[1], i ? 44 : 28, 28);
             var label = box(entry, column + grow);
             box(label, "font-weight:700;", item[0]);
             descriptions.push(box(label, "font-size:var(--fontSizeXS);opacity:0.82;", item[2]));
-            return box(entry, center + "width:23rem;height:23rem;border-radius:4rem;border:2rem solid var(--accentColorLight);font-size:18rem;");
+            return box(entry, center + "width:23rem;height:23rem;border-radius:4rem;border:2rem solid var(--accentColorLight);");
         });
         hint(content, "Width, position and stair mode stay the same.");
-        var roll = button(footer, center + "height:36rem;margin:9rem 10rem;font-weight:700;", "Randomize selected", function () {
+        var summary = box(footer, muted + "text-align:center;padding-top:6rem;");
+        var roll = iconButton(footer, center + "height:36rem;margin:6rem 10rem 9rem;font-weight:700;", "Randomize selected", "Glyphs/Dice", function () {
             if (!parts) return;
             randomParts = parts;
             select(12, parts);
@@ -391,13 +454,17 @@
             });
         };
         function update() {
+            var count = 0;
             checks.forEach(function (check, i) {
                 var checked = parts & (1 << i);
-                check.textContent = checked ? "✓" : "";
+                clear(check);
+                if (checked) { glyph(check, "Glyphs/Checkmark", 18); count++; }
                 check.style.backgroundColor = checked ? active : ink;
+                if (entries[i].setAttribute) entries[i].setAttribute("aria-checked", checked ? "true" : "false");
             });
             toggleAll.textContent = parts === 31 ? "Clear all" : "Select all";
-            roll.style.opacity = parts ? "1" : "0.4";
+            summary.textContent = count + " of " + options.length + " options selected";
+            disable(roll, !parts);
         }
         update();
     }
@@ -408,9 +475,9 @@
         var bar = box(parent, line + "margin-top:6rem;");
         options.forEach(function (item, i) {
             var chosen = selected[group] === item[0];
-            button(bar, center + grow + "height:33rem;font-size:14rem;" +
+            markSelected(button(bar, center + grow + "height:33rem;font-size:14rem;" +
                 (i ? "margin-left:4rem;" : "") + (chosen ? "color:white;font-weight:700;" : ""),
-                item[1], function () { select(group, item[0]); redraw(); }, chosen ? active : ink);
+                item[1], function () { select(group, item[0]); redraw(); }, chosen ? active : ink), chosen);
         });
         return header;
     }
@@ -433,8 +500,8 @@
         var variation = furniture ? 25 : 26, seed = furniture ? 29 : 30;
         var header = choices(parent, "Spacing", variation, [[0,"Even"], [1,"Natural"], [2,"Loose"]], redraw);
         if (selected[variation]) {
-            button(header, center + "width:86rem;height:26rem;font-size:14rem;color:" + accent + ";",
-                "Shuffle", function () { select(seed, (selected[seed] + 1) % 8); redraw(); });
+            iconButton(header, center + "width:92rem;height:30rem;font-size:14rem;color:" + accent + ";",
+                "Shuffle", "Glyphs/Dice", function () { select(seed, (selected[seed] + 1) % 8); redraw(); });
         }
         var spacing = furniture ? [8,14,4.5,2.8] : selected[16] === 3 ? [5,8,3.25,2] : [10,16,6.5,4];
         hint(parent, "About " + spacing[selected[density]] + (furniture ? " m between rows." : " m between light positions."));
@@ -466,21 +533,27 @@
         page(item.title, overview);
         var furniture = group === 15;
         var caption = furniture && box(content, "margin:6rem 2rem 0;font-weight:700;");
-        var grid = box(content, furniture ? line + "margin-top:6rem;" : column);
+        var grid = box(content, column);
         var details = box(content, column);
         function draw() {
             clear(grid);
             clear(details);
             if (furniture) caption.textContent = selected[19] === 3 ? "Side rows" :
                 selected[19] === 2 ? "Middle row" : "Furniture style";
+            var columns = group === 2 ? 3 : 4;
             item.names.forEach(function (name, value) {
                 var chosen = selected[group] === value;
-                var size = furniture ? grow + (value ? "margin-left:4rem;" : "") : half(value);
-                var tile = button(furniture ? grid : pair(grid, value), column + size +
-                    "align-items:center;padding:6rem 0;border:2rem solid " + (chosen ? accent : ink) + ";", "",
+                var index = value % columns;
+                var tileRow = index === 0 ? box(grid, line + "margin-top:6rem;") : grid.lastChild;
+                var size = grow + (index ? "margin-left:4rem;" : "");
+                var tile = button(tileRow, column + size +
+                    "position:relative;align-items:center;padding:6rem 0;border:2rem solid " + (chosen ? accent : "transparent") + ";", "",
                     function () { select(group, value); draw(); }, chosen ? active : ink);
-                picture(tile, item.icon + value, furniture ? 70 : 100, furniture ? 42 : 60);
-                box(tile, "margin-top:3rem;font-size:" + (furniture ? 13 : 15) + "rem;font-weight:700;", name);
+                picture(tile, item.icon + value, group === 2 ? 90 : 70, group === 2 ? 54 : 42);
+                box(tile, "margin-top:3rem;font-size:var(--fontSizeS);font-weight:" + (chosen ? "700" : "500") + ";", name);
+                if (chosen) glyph(tile, "Glyphs/Checkmark", 14, "position:absolute;top:2rem;right:2rem;");
+                markSelected(tile, chosen);
+                tile.title = name;
             });
             if (item.finish && selected[group] !== item.none) {
                 var current = selected[item.finish];
@@ -586,6 +659,7 @@
                 var chosen = selected[group] === value;
                 var tile = button(pair(results, i), line + half(i) + "padding:6rem;border:2rem solid " +
                     (chosen ? accent : ink) + ";", "", function () { choose(value); }, chosen ? active : ink);
+                markSelected(tile, chosen);
                 picture(tile, finishIcon(value), 50, 50);
                 var label = box(tile, column + grow + "margin-left:7rem;");
                 if (!family) box(label, muted, catalog[value - 1][0]);

@@ -7,7 +7,8 @@ const catalog = require(path.join(dir, "catalog.json"));
 const script = fs.readFileSync(process.argv[2] || path.join(__dirname, "../Paths Enhanced/UI/StairPanel.js"), "utf8");
 function element(tagName) {
     return {
-        tagName, style: {}, children: [], value: "", addEventListener() {},
+        tagName, style: {}, children: [], value: "", attributes: {}, addEventListener() {},
+        setAttribute(name, value) { this.attributes[name] = value; },
         get firstChild() { return this.children[0]; },
         get lastChild() { return this.children.at(-1); },
         appendChild(child) { child.parentNode = this; this.children.push(child); },
@@ -55,7 +56,7 @@ function click(name, root) {
 function event(group, option) {
     assert.deepEqual(clicks.at(-1), ["AutomaticStairs.Select", 31, group, option]);
 }
-const back = () => click("‹ Back");
+const back = () => click("Back");
 function search(value) {
     const input = all().find(el => el.tagName === "input");
     input.value = value;
@@ -65,6 +66,9 @@ function checkImage(root, image) {
     const file = image + ".png";
     assert.equal(all(root).find(el => el.src).src, "coui://automaticstairs/Finishes/" + file);
     assert(fs.existsSync(path.join(dir, file)), file);
+}
+function checkGlyph(root, name) {
+    assert(all(root).some(el => el.glyphSource === "Media/" + name + ".svg"), name);
 }
 
 open(0);
@@ -82,18 +86,27 @@ assert.equal(withText("Done").length, 0);
 assert.equal(withText("Overpass").length, 0);
 
 function checkTools() {
+    checkGlyph(find("Copy design"), "Game/Icons/NewUI/Copy_Button2");
+    checkGlyph(find("Paste design"), "Game/Icons/NewUI/Paste_Button2");
+    checkGlyph(find("Randomize"), "Glyphs/Dice");
     ["Copy design", "Paste design"].forEach((name, i) => {
         click(name);
         event([13,14][i], 0);
     });
     const before = clicks.length;
     click("Randomize");
-    assert.equal(withText("✓").length,5);
+    checkGlyph(find("Randomize selected"), "Glyphs/Dice");
+    assert.equal(find("5 of 5 options selected").textContent, "5 of 5 options selected");
+    assert.equal(all().filter(el => el.glyphSource === "Media/Glyphs/Checkmark.svg").length,5);
     click("Clear all");
+    assert.equal(find("Randomize selected").disabled, true);
+    find("0 of 5 options selected");
     click("Randomize selected");
     assert.equal(clicks.length,before);
     click("Surface");
     click("Lighting");
+    assert.equal(find("Randomize selected").disabled, false);
+    find("2 of 5 options selected");
     click("Randomize selected");
     event(12,17);
     click("Select all");
@@ -268,6 +281,8 @@ assert.equal(find("Furniture").parentNode.style.display, "flex");
 assert.equal(find("Overpass/Path").style.fontWeight,"700");
 find("Stairs need a height difference.");
 const flatClicks=clicks.length;
+assert.equal(find("Stairs").parentNode.disabled, true);
+assert.equal(find("Overpass/Path").parentNode.attributes["aria-pressed"], "true");
 click("Stairs");
 assert.equal(clicks.length,flatClicks);
 click("Auto");
@@ -381,10 +396,10 @@ assert.equal(body.children.length,1);
 click("Edit this section only");
 event(18,1);
 click("Randomize");
-assert.equal(withText("✓").length,2);
+assert.equal(all().filter(el => el.glyphSource === "Media/Glyphs/Checkmark.svg").length,2);
 click("Randomize selected");
 event(12,6);
-click("×");
+all().find(el => el.title === "Finish editing").onclick();
 event(3,1);
 body.children.length = 0;
 open(0,true,0,0,false,false,-1,0,6,6,true);
@@ -395,6 +410,9 @@ event(18,2);
 body.children.length = 0;
 open(0,true,0,0,false,true,-1,0,1);
 find("No other connected Paths Enhanced sections.");
+assert.equal(find("Apply current design to all connected paths").disabled, true);
+checkGlyph(find("Done"), "Glyphs/Checkmark");
+checkGlyph(find("Revert"), "Glyphs/ArrowCircular");
 assert.equal(withText("Group selected paths").length,0);
 assert.equal(withText("Ungroup paths").length,0);
 console.log("Pass: group selected paths, saved group state and ungroup action");
@@ -409,7 +427,7 @@ for (const editing of [true,false]) {
     event(12,1);
     panel().showRoll(31,0,95,0);
     find("Timber · White oak");
-    assert.equal(withText("✓").length,1);
+    assert.equal(all().filter(el => el.glyphSource === "Media/Glyphs/Checkmark.svg").length,1);
     assert.equal(click("Randomize selected"),roll);
     event(12,1);
     panel().showRoll(31,0,1,0);
@@ -420,7 +438,7 @@ for (const editing of [true,false]) {
     back();
     checkImage(find("Surface").parentNode,0);
     click("Randomize");
-    assert.equal(withText("✓").length,1);
+    assert.equal(all().filter(el => el.glyphSource === "Media/Glyphs/Checkmark.svg").length,1);
     click("Randomize selected");
     back();
     panel().showRoll(31,0,95,0);

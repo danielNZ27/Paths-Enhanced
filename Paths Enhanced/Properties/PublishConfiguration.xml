@@ -66,7 +66,7 @@ Reach out with any questions on Discord or in the comments
     <!--Link to the forum post where the mod can be discussed-->
     <ForumLink Value="https://forum.paradoxplaza.com/forum/threads/advanced-stairways.1955838" />
     <!--Version of the mod-->
-    <ModVersion Value="1.4" />
+    <ModVersion Value="1.4.1" />
     <!--Recommended version of the base game to use the mod-->
     <GameVersion Value="1.7.*" />
     <!--Dependency for the mod, can be set multiple times-->
@@ -76,23 +76,30 @@ Reach out with any questions on Discord or in the comments
     <!--Change log for new version. Single line or multi line. Supports minimal markdown subset-->
     <!--<ChangeLog Value="" />-->
     <ChangeLog>
-## 1.4 — Saved path groups and cleaner connections
+## Paths Enhanced 1.4.1 — UI Improvements
 
-### Save a group of paths
+### Redesigned editor
 
-Choose **Select all connected paths**, then **Group selected paths**. Click any member to select the whole group again, even after reloading your city.
+- Reorganised the editor into Selection, Path Type, Dimensions and Appearance sections.
+- Replaced the path type slider with clearly highlighted buttons for Stairs, Auto and Overpass/Path.
+- Added native Cities: Skylines II icons throughout the interface.
+- Improved readability, spacing and button visibility.
 
-Use **Edit this section only** to make a one-off change, or **Ungroup paths** to remove the group without changing the paths.
+### Design customisation
 
-### Stairs and overpasses
+- Redesigned style galleries to display more options at once.
+- Added checkmarks to selected designs.
+- Improved the Randomize menu with a live selection counter and clearer checkboxes.
+- Added descriptive tooltips to controls.
 
-- At right-angle turns with enough room, each stair now includes its full top landing. The overpass meets the landing along a straight edge, so each section keeps its own finish.
-- Fixed a case where building the stairs first and adding the span later left a small, folded stair section at the corner. Existing short ends at T-junctions now form a landing when there is too little room for steps.
+### Usability improvements
 
-### Roads and sidewalks
+- Moved connected path selection and grouping controls to the top of the editor.
+- Improved feedback when copying, pasting and applying designs.
+- Added keyboard navigation and visible focus indicators.
+- Unavailable actions are now clearly disabled.
 
-- New paths can no longer run through traffic lanes at road level. Overpasses with enough clearance can still cross roads.
-- Handrails now stop at the outer edge of the sidewalk, leaving the footpath clear.
+**This update focuses entirely on the interface. Existing paths, designs and saved groups remain unchanged.**
     </ChangeLog>
     <!--External link, can be set multiple times. supported types are "discord", "github", "youtube", "twitch", "twitter", "x", "paypal", "patreon", "buymeacoffee", "kofi", "crowdin", "gitlab", "gofundme", "bluesky"-->
     <ExternalLink Type="github" Url="https://github.com/danielNZ27/Paths-Enhanced" />

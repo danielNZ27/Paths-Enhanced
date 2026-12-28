@@ -2,16 +2,22 @@
 
 Build pedestrian shortcuts, stairways and overpasses in **Cities: Skylines II**. Draw a route with the game's path tool, then click any section to change its shape, materials or lighting.
 
-**[Get Paths Enhanced on Paradox Mods](https://mods.paradoxplaza.com/mods/172805/Windows)** · Version 1.4 · Game version 1.7.x · [Report a bug](https://github.com/danielNZ27/Paths-Enhanced/issues)
+**[Get Paths Enhanced on Paradox Mods](https://mods.paradoxplaza.com/mods/172805/Windows)** · Version 1.4.1 · Game version 1.7.x · [Report a bug](https://github.com/danielNZ27/Paths-Enhanced/issues)
 
 ![A three-way pedestrian overpass with stairs and a wide, furnished deck above a road](Paths%20Enhanced/Properties/Images/PedestrianOverpass.jpg)
+
+## What's new in 1.4.1
+
+The redesigned editor shows which sections you’re editing at the top. **Path type** now has three buttons, and the style galleries show more choices at once. A checkmark identifies the current design. Existing paths, designs and saved groups stay the same.
+
+Use **Tab** to move between buttons and **Enter** or **Space** to activate the highlighted button. Unavailable actions appear dimmed and are skipped when tabbing.
 
 ## Build your first overpass
 
 1. Subscribe on Paradox Mods and enable **Paths Enhanced** in your active playset.
 2. Open **Pathways → Paths Enhanced**. Draw a sloping approach from each sidewalk, leaving enough height for traffic to pass underneath.
 3. Join the raised ends with a level span. Leave room at each turn for a square landing.
-4. Switch to the normal cursor and click a section to open the editor. Choose **Stairs** for each approach and **Overpass/Path** for the span.
+4. Switch to the normal cursor and click a section to open the editor. Under **Path type**, choose **Stairs** for each approach and **Overpass/Path** for the span. **Stairs** is disabled on level sections.
 5. Choose **Done** to keep your edits. Use **Revert** before closing the editor to undo design changes.
 
 Changing mode keeps the endpoints where you drew them. If the deck is too low to cross a road, raise the route when drawing it.
@@ -24,7 +30,7 @@ Changing mode keeps the endpoints where you drew them. If the deck is too low to
 
 ## Save a group
 
-Click a section, choose **Select all connected paths**, then **Group selected paths**. The group is saved with your city. Click any member to bring the whole selection back.
+Click a section. Under **Selection**, choose **Select all connected paths**, then **Group selected paths**. The group is saved with your city. Click any member to bring the whole selection back.
 
 For example, change the lighting across a bridge while keeping the stairs and deck in different finishes. **Edit this section only** lets you adjust one member without breaking the group. **Ungroup paths** leaves every section in place.
 
@@ -38,13 +44,15 @@ For example, change the lighting across a bridge while keeping the stairs and de
 | Furniture | Add benches and planters to level sections with at least 4 metres of width and clear length. At 6.5 metres wide, you can add a middle row. |
 | Lighting | Choose modern lights, lanterns or bollards. Adjust colour, density and placement independently of the furniture. |
 
-Use **Copy design** and **Paste design** to reuse a look elsewhere. **Randomize** changes only the options you tick.
+Use **Copy design** and **Paste design** to reuse a look without moving or resizing the destination section. To match a whole route, choose **Apply current design to all connected paths**. Each section keeps its width, position and path type.
+
+To try different materials and lights together, open **Randomize**, choose **Clear all**, then tick **Surface** and **Lighting**. The counter should read **2 of 5 options selected**. Press **Randomize selected** as many times as you like. Handrails, supports and furniture keep their current designs.
 
 | [Path editor](Paths%20Enhanced/Properties/Images/PathEditor.png) | [Finish picker](Paths%20Enhanced/Properties/Images/FinishPicker.png) |
 | --- | --- |
 | ![Path editor with furniture and row settings](Paths%20Enhanced/Properties/Images/PathEditor.png) | ![Material search and finish previews](Paths%20Enhanced/Properties/Images/FinishPicker.png) |
 
-## What's new in 1.4
+## Previous update · 1.4
 
 - Saved groups let you select a whole route with one click.
 - At right-angle turns with enough room, the stairs own the full landing and the deck meets it along a straight edge.
